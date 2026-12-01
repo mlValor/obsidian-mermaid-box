@@ -1,18 +1,34 @@
-.mermaid-box-placeholder {
+.mermaid-box-official {
   margin: 1rem 0;
-  padding: 1rem;
-  border: 1px solid var(--background-modifier-border);
-  border-radius: var(--radius-m);
-  background: var(--background-secondary);
+  overflow-x: auto;
+  text-align: center;
 }
 
-.mermaid-box-placeholder__label {
-  margin-bottom: 0.75rem;
-  color: var(--text-muted);
-  font-size: var(--font-ui-small);
+.mermaid-box-official svg {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 0 auto;
+}
+
+.mermaid-box-error {
+  padding: 0.75rem 1rem;
+  color: var(--text-error);
+  border: 1px solid var(--text-error);
+  border-radius: var(--radius-m);
+  text-align: left;
+}
+
+.mermaid-box-error__title {
+  margin-bottom: 0.5rem;
   font-weight: var(--font-semibold);
 }
 
-.mermaid-box-placeholder pre {
+.mermaid-box-error pre {
   margin: 0;
+  white-space: pre-wrap;
+}
+
+.mermaid-box-setting-version {
+  color: var(--text-muted);
 }
