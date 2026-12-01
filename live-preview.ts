@@ -5,18 +5,23 @@ import {
   ViewUpdate
 } from "@codemirror/view";
 import type { LanguageSetting } from "./i18n";
-import { OfficialMermaidRenderer } from "./mermaid-runtime";
+import {
+  OfficialMermaidRenderer,
+  type DiagramColorTheme
+} from "./mermaid-runtime";
 
 const WIDGET_SELECTOR = ".cm-embed-block.cm-lang-mermaid";
 const HOST_CLASS = "mermaid-box-live-host";
 const HIDDEN_CLASS = "mermaid-box-live-hidden";
 const GUARD_CLASS = "mermaid-box-live-guard";
+const CORE_OUTPUT_SELECTOR = ".mermaid, .mermaid-wrapper";
 const FENCE_PATTERN = /^\s*(`{3,}|~{3,})\s*([A-Za-z0-9_+-]*)/;
 const CLOSING_FENCE_PATTERN = /^\s*(`{3,}|~{3,})\s*$/;
 
 interface LivePreviewHost {
   isOfficialRendererEnabled(): boolean;
   getMermaidLanguage(): LanguageSetting;
+  getDiagramColorTheme(): DiagramColorTheme;
   registerLivePreviewRescan(callback: (force: boolean) => void): () => void;
 }
 
@@ -134,7 +139,8 @@ export function createLivePreviewExtension(plugin: LivePreviewHost) {
         const renderer = new OfficialMermaidRenderer(
           nextHost,
           source,
-          () => plugin.getMermaidLanguage()
+          () => plugin.getMermaidLanguage(),
+          () => plugin.getDiagramColorTheme()
         );
         this.managed.set(widget, { source, renderer });
 
@@ -159,7 +165,7 @@ export function createLivePreviewExtension(plugin: LivePreviewHost) {
 
         widget.classList.add(GUARD_CLASS);
         for (const child of Array.from(widget.children)) {
-          if (child !== host) {
+          if (child !== host && child.matches(CORE_OUTPUT_SELECTOR)) {
             child.classList.add(HIDDEN_CLASS);
           }
         }

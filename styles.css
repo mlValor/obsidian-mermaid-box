@@ -18,8 +18,12 @@
   margin: 0 auto;
 }
 
-.mermaid-box-live-guard > :not(.mermaid-box-live-host) {
+.cm-embed-block.mermaid-box-live-guard > :is(.mermaid, .mermaid-wrapper) {
   display: none !important;
+}
+
+.cm-embed-block.mermaid-box-live-guard > .embed-actions {
+  z-index: 2;
 }
 
 .mermaid-box-live-hidden {
