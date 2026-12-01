@@ -7,6 +7,10 @@
   text-align: center;
 }
 
+.mermaid-box-live-host {
+  position: relative;
+}
+
 .mermaid-box-official {
   min-width: 0;
 }
@@ -18,12 +22,55 @@
   margin: 0 auto;
 }
 
+.cm-embed-block.mermaid-box-live-guard {
+  position: relative;
+}
+
 .cm-embed-block.mermaid-box-live-guard > :is(.mermaid, .mermaid-wrapper) {
   display: none !important;
 }
 
 .cm-embed-block.mermaid-box-live-guard > .embed-actions {
-  z-index: 2;
+  z-index: 3;
+  display: flex;
+  visibility: visible;
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.cm-embed-block.mermaid-box-live-guard > .mermaid-box-source-edit {
+  position: absolute;
+  top: 0.35rem;
+  right: 0.35rem;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.65rem;
+  height: 1.65rem;
+  padding: 0;
+  color: var(--text-muted);
+  background: var(--background-secondary);
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-s);
+  box-shadow: var(--shadow-s);
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    color 120ms ease,
+    background-color 120ms ease,
+    opacity 120ms ease;
+}
+
+.cm-embed-block.mermaid-box-live-guard:hover > .mermaid-box-source-edit,
+.cm-embed-block.mermaid-box-live-guard > .mermaid-box-source-edit:focus-visible {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.cm-embed-block.mermaid-box-live-guard > .mermaid-box-source-edit:hover {
+  color: var(--text-normal);
+  background: var(--background-modifier-hover);
 }
 
 .mermaid-box-live-hidden {

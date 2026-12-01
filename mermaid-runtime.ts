@@ -4,7 +4,14 @@ import { getStrings, type LanguageSetting } from "./i18n";
 export { mermaid };
 
 export const MERMAID_VERSION = "12.4.0";
-export type DiagramColorTheme = "obsidian" | "mermaid";
+export type DiagramColorTheme =
+  | "obsidian"
+  | "official"
+  | "default"
+  | "dark"
+  | "forest"
+  | "neutral"
+  | "base";
 
 export class OfficialMermaidRenderer {
   private renderVersion = 0;
@@ -77,6 +84,8 @@ export class OfficialMermaidRenderer {
   }
 }
 
+type MermaidThemeName = "default" | "dark" | "forest" | "neutral" | "base";
+
 function createMermaidConfig(colorTheme: DiagramColorTheme): MermaidConfig {
   const dark = document.body.classList.contains("theme-dark");
   const base: MermaidConfig = {
@@ -87,36 +96,63 @@ function createMermaidConfig(colorTheme: DiagramColorTheme): MermaidConfig {
   };
 
   if (colorTheme === "obsidian") {
+    const diagramTheme = { theme: "base" as const };
     return {
       ...base,
       theme: "base",
       darkMode: dark,
-      themeVariables: createObsidianThemeVariables(dark)
+      themeVariables: createObsidianThemeVariables(dark),
+      ...diagramThemeOverrides(diagramTheme)
     };
   }
 
-  // Mermaid 12.4 uses redux-color + neo by default for graph-like diagrams.
-  // Leave light mode untouched so its per-diagram defaults stay authoritative.
-  if (!dark) {
-    return base;
+  if (colorTheme === "official") {
+    // Mermaid 12.4 uses per-diagram redux-color + neo defaults. Do not force a
+    // global theme in light mode, otherwise those per-diagram defaults win and
+    // the explicit global theme variables appear to do nothing.
+    if (!dark) {
+      return { ...base, darkMode: false };
+    }
+
+    const reduxDark = { theme: "redux-dark-color" as const };
+    return {
+      ...base,
+      theme: "dark",
+      darkMode: true,
+      flowchart: reduxDark,
+      agentflow: reduxDark,
+      sequence: reduxDark,
+      class: reduxDark,
+      state: reduxDark,
+      er: reduxDark,
+      requirement: reduxDark,
+      usecase: reduxDark,
+      venn: reduxDark,
+      swimlane: reduxDark
+    };
   }
 
-  // These are the official dark counterparts of the per-diagram redux themes.
-  // The global dark theme covers chart-like diagrams that still use `default`.
-  const reduxDark = { theme: "redux-dark-color" as const };
+  const diagramTheme = { theme: colorTheme };
   return {
     ...base,
-    theme: "dark",
-    flowchart: reduxDark,
-    agentflow: reduxDark,
-    sequence: reduxDark,
-    class: reduxDark,
-    state: reduxDark,
-    er: reduxDark,
-    requirement: reduxDark,
-    usecase: reduxDark,
-    venn: reduxDark,
-    swimlane: reduxDark
+    theme: colorTheme,
+    darkMode: colorTheme === "dark",
+    ...diagramThemeOverrides(diagramTheme)
+  };
+}
+
+function diagramThemeOverrides(theme: { theme: MermaidThemeName }) {
+  return {
+    flowchart: theme,
+    agentflow: theme,
+    sequence: theme,
+    class: theme,
+    state: theme,
+    er: theme,
+    requirement: theme,
+    usecase: theme,
+    venn: theme,
+    swimlane: theme
   };
 }
 

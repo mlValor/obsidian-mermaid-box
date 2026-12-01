@@ -26,10 +26,20 @@ interface MermaidBoxSettings {
 
 const DEFAULT_SETTINGS: MermaidBoxSettings = {
   useOfficialRenderer: true,
-  colorTheme: "obsidian",
+  colorTheme: "official",
   language: "auto",
   showStartupNotice: false
 };
+
+const COLOR_THEMES = new Set<DiagramColorTheme>([
+  "obsidian",
+  "official",
+  "default",
+  "dark",
+  "forest",
+  "neutral",
+  "base"
+]);
 
 export default class MermaidBoxPlugin extends Plugin {
   settings: MermaidBoxSettings = DEFAULT_SETTINGS;
@@ -89,7 +99,21 @@ export default class MermaidBoxPlugin extends Plugin {
   }
 
   async loadSettings(): Promise<void> {
-    this.settings = Object.assign({}, DEFAULT_SETTINGS, await this.loadData());
+    const data = (await this.loadData()) as Record<string, unknown> | null;
+    const storedTheme = data?.colorTheme;
+
+    this.settings = Object.assign({}, DEFAULT_SETTINGS, data) as MermaidBoxSettings;
+
+    if (storedTheme === "mermaid") {
+      this.settings.colorTheme = "official";
+    } else if (
+      typeof storedTheme !== "string" ||
+      !COLOR_THEMES.has(storedTheme as DiagramColorTheme)
+    ) {
+      this.settings.colorTheme = DEFAULT_SETTINGS.colorTheme;
+    } else {
+      this.settings.colorTheme = storedTheme as DiagramColorTheme;
+    }
   }
 
   async saveSettings(): Promise<void> {
@@ -300,7 +324,12 @@ class MermaidBoxSettingTab extends PluginSettingTab {
       .addDropdown((dropdown) =>
         dropdown
           .addOption("obsidian", text.colorThemeObsidian)
-          .addOption("mermaid", text.colorThemeMermaid)
+          .addOption("official", text.colorThemeOfficial)
+          .addOption("default", text.colorThemeLight)
+          .addOption("dark", text.colorThemeDark)
+          .addOption("forest", text.colorThemeForest)
+          .addOption("neutral", text.colorThemeNeutral)
+          .addOption("base", text.colorThemeBase)
           .setValue(this.plugin.settings.colorTheme)
           .onChange(async (value) => {
             this.plugin.settings.colorTheme = value as DiagramColorTheme;
