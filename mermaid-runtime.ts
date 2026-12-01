@@ -38,7 +38,7 @@ export function createPeleAdapter(
 ): PeleApi {
   const adapter = Object.create(originalPele ?? Object.prototype) as PeleApi;
 
-  adapter.mount = (
+  const mount: PeleApi["mount"] = (
     element: HTMLElement,
     source: string,
     options: PeleRenderOptions = {}
@@ -78,6 +78,7 @@ export function createPeleAdapter(
       const language = getLanguage();
       const text = getStrings(language);
 
+      element.classList.remove("mermaid-box-error");
       element.classList.add("mermaid-box-official");
 
       if (!currentSource.trim()) {
@@ -131,6 +132,13 @@ export function createPeleAdapter(
     void render();
     return mounted;
   };
+
+  Object.defineProperty(adapter, "mount", {
+    configurable: true,
+    enumerable: true,
+    writable: true,
+    value: mount
+  });
 
   return adapter;
 }

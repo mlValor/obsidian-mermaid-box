@@ -11,7 +11,6 @@ import { getStrings, type LanguageSetting } from "./i18n";
 import {
   createPeleAdapter,
   MERMAID_VERSION,
-  mermaid,
   type PeleApi
 } from "./mermaid-runtime";
 
@@ -28,16 +27,49 @@ const DEFAULT_SETTINGS: MermaidBoxSettings = {
 };
 
 type MermaidRuntimeWindow = Window & {
-  mermaid?: typeof mermaid;
   pele?: PeleApi;
 };
+
+function setWindowPele(
+  targetWindow: MermaidRuntimeWindow,
+  pele: PeleApi
+): void {
+  const descriptor = Object.getOwnPropertyDescriptor(targetWindow, "pele");
+
+  if (!descriptor || "value" in descriptor) {
+    Object.defineProperty(targetWindow, "pele", {
+      configurable: descriptor?.configurable ?? true,
+      enumerable: descriptor?.enumerable ?? true,
+      writable: true,
+      value: pele
+    });
+    return;
+  }
+
+  if (descriptor.configurable) {
+    Object.defineProperty(targetWindow, "pele", {
+      configurable: true,
+      enumerable: descriptor.enumerable,
+      writable: true,
+      value: pele
+    });
+    return;
+  }
+
+  if (descriptor.set) {
+    targetWindow.pele = pele;
+    return;
+  }
+
+  throw new Error("window.pele is a read-only, non-configurable property.");
+}
 
 export default class MermaidBoxPlugin extends Plugin {
   settings: MermaidBoxSettings = DEFAULT_SETTINGS;
 
-  private originalWindowMermaid: typeof mermaid | undefined;
   private originalWindowPele: PeleApi | undefined;
   private peleAdapter: PeleApi | undefined;
+  private runtimeFailureReported = false;
   private statusCommand: Command | null = null;
   private ribbonElement: HTMLElement | null = null;
   private runtimeWatchId: number | null = null;
@@ -59,6 +91,12 @@ export default class MermaidBoxPlugin extends Plugin {
 
     this.applyRendererMode();
     this.startRuntimeWatch();
+    this.app.workspace.onLayoutReady(() => {
+      if (this.settings.useOfficialRenderer) {
+        this.installOfficialRuntime();
+        this.refreshOpenPreviews();
+      }
+    });
     this.registerEvent(
       this.app.workspace.on("css-change", () => {
         if (this.settings.useOfficialRenderer) {
@@ -86,10 +124,12 @@ export default class MermaidBoxPlugin extends Plugin {
   }
 
   applyRendererMode(): void {
-    if (this.settings.useOfficialRenderer) {
-      this.installOfficialRuntime();
-    } else {
-      this.restoreOfficialRuntime();
+    const changed = this.settings.useOfficialRenderer
+      ? this.installOfficialRuntime()
+      : this.restoreOfficialRuntime();
+
+    if (changed) {
+      this.refreshOpenPreviews();
     }
   }
 
@@ -125,63 +165,74 @@ export default class MermaidBoxPlugin extends Plugin {
     }
 
     this.runtimeWatchId = window.setInterval(() => {
-      if (this.settings.useOfficialRenderer) {
-        this.installOfficialRuntime();
+      if (this.settings.useOfficialRenderer && this.installOfficialRuntime()) {
+        this.refreshOpenPreviews();
       }
     }, 1000);
     this.registerInterval(this.runtimeWatchId);
   }
 
-  private installOfficialRuntime(): void {
+  private installOfficialRuntime(): boolean {
     const targetWindow = window as MermaidRuntimeWindow;
 
+    if (!targetWindow.pele || targetWindow.pele === this.peleAdapter) {
+      return false;
+    }
+
     try {
-      if (targetWindow.mermaid !== mermaid) {
-        if (!this.originalWindowMermaid) {
-          this.originalWindowMermaid = targetWindow.mermaid;
-        }
-        targetWindow.mermaid = mermaid;
+      if (!this.originalWindowPele) {
+        this.originalWindowPele = targetWindow.pele;
       }
 
-      if (targetWindow.pele && targetWindow.pele !== this.peleAdapter) {
-        if (!this.originalWindowPele) {
-          this.originalWindowPele = targetWindow.pele;
-        }
+      const adapter = createPeleAdapter(
+        this.originalWindowPele,
+        () => this.settings.language
+      );
+      setWindowPele(targetWindow, adapter);
 
-        this.peleAdapter = createPeleAdapter(
-          this.originalWindowPele,
-          () => this.settings.language
-        );
-        targetWindow.pele = this.peleAdapter;
+      if (targetWindow.pele !== adapter) {
+        throw new Error("window.pele did not accept the MermaidBox adapter.");
       }
+
+      this.peleAdapter = adapter;
+      this.runtimeFailureReported = false;
+      return true;
     } catch (error) {
-      console.error("MermaidBox: failed to replace Obsidian's Mermaid runtime", error);
-      new Notice(this.t("runtimeReplaceError"));
+      console.error("MermaidBox: failed to replace window.pele", error);
+
+      if (!this.runtimeFailureReported) {
+        this.runtimeFailureReported = true;
+        new Notice(this.t("runtimeReplaceError"));
+      }
+
+      return false;
     }
   }
 
-  private restoreOfficialRuntime(): void {
+  private restoreOfficialRuntime(): boolean {
     const targetWindow = window as MermaidRuntimeWindow;
+    const changed =
+      targetWindow.pele === this.peleAdapter || Boolean(this.originalWindowPele);
 
     if (this.originalWindowPele) {
-      targetWindow.pele = this.originalWindowPele;
+      setWindowPele(targetWindow, this.originalWindowPele);
     } else if (targetWindow.pele === this.peleAdapter) {
       Reflect.deleteProperty(targetWindow, "pele");
     }
 
-    if (this.originalWindowMermaid) {
-      targetWindow.mermaid = this.originalWindowMermaid;
-    } else if (targetWindow.mermaid === mermaid) {
-      Reflect.deleteProperty(targetWindow, "mermaid");
-    }
-
     this.originalWindowPele = undefined;
-    this.originalWindowMermaid = undefined;
     this.peleAdapter = undefined;
+    this.runtimeFailureReported = false;
+    return changed;
   }
 
   private showStatusNotice(): void {
-    new Notice(this.t("activeNotice")(MERMAID_VERSION));
+    const text = getStrings(this.settings.language);
+    new Notice(
+      this.settings.useOfficialRenderer
+        ? text.activeNotice(MERMAID_VERSION)
+        : text.disabledNotice
+    );
   }
 
   private t(key: keyof ReturnType<typeof getStrings>): any {
@@ -205,7 +256,9 @@ class MermaidBoxSettingTab extends PluginSettingTab {
     containerEl.createEl("h2", { text: text.settingsHeading });
     containerEl.createEl("p", {
       cls: "mermaid-box-setting-version",
-      text: text.rendererSummary(MERMAID_VERSION)
+      text: this.plugin.settings.useOfficialRenderer
+        ? text.rendererSummary(MERMAID_VERSION)
+        : text.rendererSummaryDisabled
     });
 
     new Setting(containerEl)
@@ -218,7 +271,6 @@ class MermaidBoxSettingTab extends PluginSettingTab {
             this.plugin.settings.useOfficialRenderer = value;
             await this.plugin.saveSettings();
             this.plugin.applyRendererMode();
-            this.plugin.refreshOpenPreviews();
           })
       );
 

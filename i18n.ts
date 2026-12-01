@@ -7,8 +7,10 @@ export interface PluginStrings {
   ribbonTooltip: string;
   commandShowStatus: string;
   activeNotice: (mermaidVersion: string) => string;
+  disabledNotice: string;
   settingsHeading: string;
   rendererSummary: (mermaidVersion: string) => string;
+  rendererSummaryDisabled: string;
   useOfficialRendererName: string;
   useOfficialRendererDesc: string;
   languageName: string;
@@ -29,9 +31,12 @@ const strings: Record<PluginLanguage, PluginStrings> = {
     commandShowStatus: "Show renderer status",
     activeNotice: (version) =>
       `MermaidBox is active. Obsidian is using the bundled official Mermaid ${version}.`,
+    disabledNotice:
+      "MermaidBox is disabled. Obsidian is using its built-in Mermaid renderer.",
     settingsHeading: "MermaidBox settings",
     rendererSummary: (version) =>
       `Global renderer: bundled official Mermaid ${version}`,
+    rendererSummaryDisabled: "Global renderer: Obsidian built-in Mermaid",
     useOfficialRendererName: "Use bundled official Mermaid renderer globally",
     useOfficialRendererDesc:
       "Replace Obsidian's Mermaid renderer with the bundled official Mermaid package. Turn off to restore Obsidian's built-in renderer.",
@@ -52,9 +57,12 @@ const strings: Record<PluginLanguage, PluginStrings> = {
     commandShowStatus: "查看渲染器状态",
     activeNotice: (version) =>
       `MermaidBox 已启用。Obsidian 当前使用插件内置的官方 Mermaid ${version}。`,
+    disabledNotice:
+      "MermaidBox 已关闭。Obsidian 当前使用自带的 Mermaid 渲染器。",
     settingsHeading: "MermaidBox 设置",
     rendererSummary: (version) =>
       `全局渲染器：插件内置官方 Mermaid ${version}`,
+    rendererSummaryDisabled: "全局渲染器：Obsidian 自带 Mermaid",
     useOfficialRendererName: "全局使用插件内置的官方 Mermaid 渲染器",
     useOfficialRendererDesc:
       "将 Obsidian 的 Mermaid 渲染器替换为插件打包的官方版本。关闭后会恢复 Obsidian 自带的渲染器。",
