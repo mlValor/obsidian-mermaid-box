@@ -13,17 +13,20 @@ import { getStrings, type LanguageSetting } from "./i18n";
 import { createLivePreviewExtension } from "./live-preview";
 import {
   MERMAID_VERSION,
-  OfficialMermaidRenderer
+  OfficialMermaidRenderer,
+  type DiagramColorTheme
 } from "./mermaid-runtime";
 
 interface MermaidBoxSettings {
   useOfficialRenderer: boolean;
+  colorTheme: DiagramColorTheme;
   language: LanguageSetting;
   showStartupNotice: boolean;
 }
 
 const DEFAULT_SETTINGS: MermaidBoxSettings = {
   useOfficialRenderer: true,
+  colorTheme: "obsidian",
   language: "auto",
   showStartupNotice: false
 };
@@ -99,6 +102,10 @@ export default class MermaidBoxPlugin extends Plugin {
 
   getMermaidLanguage(): LanguageSetting {
     return this.settings.language;
+  }
+
+  getDiagramColorTheme(): DiagramColorTheme {
+    return this.settings.colorTheme;
   }
 
   registerLivePreviewRescan(
@@ -218,7 +225,8 @@ class MermaidBoxReadingBlock extends MarkdownRenderChild {
     this.renderer = new OfficialMermaidRenderer(
       containerEl,
       source,
-      () => this.plugin.settings.language
+      () => this.plugin.settings.language,
+      () => this.plugin.settings.colorTheme
     );
   }
 
@@ -283,6 +291,22 @@ class MermaidBoxSettingTab extends PluginSettingTab {
                 ? text.activeNotice(MERMAID_VERSION)
                 : text.disabledNotice
             );
+          })
+      );
+
+    new Setting(containerEl)
+      .setName(text.colorThemeName)
+      .setDesc(text.colorThemeDesc)
+      .addDropdown((dropdown) =>
+        dropdown
+          .addOption("obsidian", text.colorThemeObsidian)
+          .addOption("mermaid", text.colorThemeMermaid)
+          .setValue(this.plugin.settings.colorTheme)
+          .onChange(async (value) => {
+            this.plugin.settings.colorTheme = value as DiagramColorTheme;
+            await this.plugin.saveSettings();
+            this.plugin.refreshAllDiagrams();
+            this.display();
           })
       );
 

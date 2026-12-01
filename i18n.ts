@@ -14,6 +14,10 @@ export interface PluginStrings {
   rendererSwitchHint: string;
   useOfficialRendererName: string;
   useOfficialRendererDesc: string;
+  colorThemeName: string;
+  colorThemeDesc: string;
+  colorThemeObsidian: string;
+  colorThemeMermaid: string;
   languageName: string;
   languageDesc: string;
   languageAuto: string;
@@ -42,6 +46,11 @@ const strings: Record<PluginLanguage, PluginStrings> = {
     useOfficialRendererName: "Use bundled official Mermaid renderer globally",
     useOfficialRendererDesc:
       "Render standard Mermaid code blocks with the bundled official Mermaid package in reading view and live preview. Turn off to restore Obsidian's built-in renderer.",
+    colorThemeName: "Diagram colors",
+    colorThemeDesc:
+      "Follow Obsidian uses the current app theme colors. Mermaid default uses Mermaid 12.4's official light and dark themes.",
+    colorThemeObsidian: "Follow Obsidian",
+    colorThemeMermaid: "Official Mermaid default",
     languageName: "Language",
     languageDesc:
       'Choose the plugin language. "Follow Obsidian" uses the current app language.',
@@ -68,6 +77,11 @@ const strings: Record<PluginLanguage, PluginStrings> = {
     useOfficialRendererName: "全局使用插件内置的官方 Mermaid 渲染器",
     useOfficialRendererDesc:
       "在阅读视图和实时预览中，用插件打包的官方 Mermaid 渲染标准 Mermaid 代码块。关闭后会恢复 Obsidian 自带的渲染器。",
+    colorThemeName: "图表配色",
+    colorThemeDesc:
+      "跟随 Obsidian 会使用当前软件主题的颜色；官方 Mermaid 默认则使用 Mermaid 12.4 自带的明暗主题。",
+    colorThemeObsidian: "跟随 Obsidian",
+    colorThemeMermaid: "官方 Mermaid 默认",
     languageName: "语言",
     languageDesc:
       "选择插件界面语言。“跟随 Obsidian”会使用软件当前语言。",
