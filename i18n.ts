@@ -17,7 +17,13 @@ export interface PluginStrings {
   colorThemeName: string;
   colorThemeDesc: string;
   colorThemeObsidian: string;
-  colorThemeMermaid: string;
+  colorThemeOfficial: string;
+  colorThemeLight: string;
+  colorThemeDark: string;
+  colorThemeForest: string;
+  colorThemeNeutral: string;
+  colorThemeBase: string;
+  sourceEditTooltip: string;
   languageName: string;
   languageDesc: string;
   languageAuto: string;
@@ -48,9 +54,15 @@ const strings: Record<PluginLanguage, PluginStrings> = {
       "Render standard Mermaid code blocks with the bundled official Mermaid package in reading view and live preview. Turn off to restore Obsidian's built-in renderer.",
     colorThemeName: "Diagram colors",
     colorThemeDesc:
-      "Follow Obsidian uses the current app theme colors. Mermaid default uses Mermaid 12.4's official light and dark themes.",
+      "Follow Obsidian uses the current app palette. Official Mermaid default keeps Mermaid 12.4's per-diagram defaults and switches to its official dark palette in dark mode. The other choices force a specific built-in Mermaid theme.",
     colorThemeObsidian: "Follow Obsidian",
-    colorThemeMermaid: "Official Mermaid default",
+    colorThemeOfficial: "Official Mermaid default (auto light/dark)",
+    colorThemeLight: "Mermaid light (Default)",
+    colorThemeDark: "Mermaid dark",
+    colorThemeForest: "Mermaid Forest",
+    colorThemeNeutral: "Mermaid Neutral",
+    colorThemeBase: "Mermaid Base",
+    sourceEditTooltip: "Edit Mermaid source",
     languageName: "Language",
     languageDesc:
       'Choose the plugin language. "Follow Obsidian" uses the current app language.',
@@ -79,9 +91,15 @@ const strings: Record<PluginLanguage, PluginStrings> = {
       "在阅读视图和实时预览中，用插件打包的官方 Mermaid 渲染标准 Mermaid 代码块。关闭后会恢复 Obsidian 自带的渲染器。",
     colorThemeName: "图表配色",
     colorThemeDesc:
-      "跟随 Obsidian 会使用当前软件主题的颜色；官方 Mermaid 默认则使用 Mermaid 12.4 自带的明暗主题。",
+      "跟随 Obsidian 会使用当前软件主题的调色板；官方 Mermaid 默认保留 Mermaid 12.4 各图表类型的官方默认配色，并在暗色模式下切换到官方深色主题；其他选项会强制使用指定的 Mermaid 内置主题。",
     colorThemeObsidian: "跟随 Obsidian",
-    colorThemeMermaid: "官方 Mermaid 默认",
+    colorThemeOfficial: "官方 Mermaid 默认（自动明暗）",
+    colorThemeLight: "Mermaid 浅色（Default）",
+    colorThemeDark: "Mermaid 深色",
+    colorThemeForest: "Mermaid Forest",
+    colorThemeNeutral: "Mermaid Neutral",
+    colorThemeBase: "Mermaid Base",
+    sourceEditTooltip: "编辑 Mermaid 源码",
     languageName: "语言",
     languageDesc:
       "选择插件界面语言。“跟随 Obsidian”会使用软件当前语言。",

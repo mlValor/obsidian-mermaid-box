@@ -4,7 +4,8 @@ import {
   ViewPlugin,
   ViewUpdate
 } from "@codemirror/view";
-import type { LanguageSetting } from "./i18n";
+import { setIcon } from "obsidian";
+import { getStrings, type LanguageSetting } from "./i18n";
 import {
   OfficialMermaidRenderer,
   type DiagramColorTheme
@@ -25,9 +26,18 @@ interface LivePreviewHost {
   registerLivePreviewRescan(callback: (force: boolean) => void): () => void;
 }
 
+interface MermaidSource {
+  text: string;
+  from: number;
+  to: number;
+}
+
 interface ManagedEntry {
   source: string;
+  from: number;
+  to: number;
   renderer: OfficialMermaidRenderer;
+  fallbackEditButton?: HTMLButtonElement;
 }
 
 export function createLivePreviewExtension(plugin: LivePreviewHost) {
@@ -123,8 +133,10 @@ export function createLivePreviewExtension(plugin: LivePreviewHost) {
         const current = this.managed.get(widget);
         const host = widget.querySelector<HTMLElement>(`:scope > .${HOST_CLASS}`);
 
-        if (current && current.source === source && host) {
-          this.hideCoreOutput(widget, host);
+        if (current && current.source === source.text && host) {
+          current.from = source.from;
+          current.to = source.to;
+          this.hideCoreOutput(widget, host, current);
           return;
         }
 
@@ -138,11 +150,17 @@ export function createLivePreviewExtension(plugin: LivePreviewHost) {
 
         const renderer = new OfficialMermaidRenderer(
           nextHost,
-          source,
+          source.text,
           () => plugin.getMermaidLanguage(),
           () => plugin.getDiagramColorTheme()
         );
-        this.managed.set(widget, { source, renderer });
+        const entry: ManagedEntry = {
+          source: source.text,
+          from: source.from,
+          to: source.to,
+          renderer
+        };
+        this.managed.set(widget, entry);
 
         void renderer.refresh().then(() => {
           if (
@@ -150,12 +168,16 @@ export function createLivePreviewExtension(plugin: LivePreviewHost) {
             widget.isConnected &&
             this.managed.get(widget)?.renderer === renderer
           ) {
-            this.hideCoreOutput(widget, nextHost);
+            this.hideCoreOutput(widget, nextHost, entry);
           }
         });
       }
 
-      private hideCoreOutput(widget: HTMLElement, host: HTMLElement): void {
+      private hideCoreOutput(
+        widget: HTMLElement,
+        host: HTMLElement,
+        entry: ManagedEntry
+      ): void {
         if (
           !host.classList.contains("mermaid-box-official") &&
           !host.classList.contains("mermaid-box-error")
@@ -167,8 +189,66 @@ export function createLivePreviewExtension(plugin: LivePreviewHost) {
         for (const child of Array.from(widget.children)) {
           if (child !== host && child.matches(CORE_OUTPUT_SELECTOR)) {
             child.classList.add(HIDDEN_CLASS);
+          } else {
+            child.classList.remove(HIDDEN_CLASS);
           }
         }
+
+        this.ensureSourceEditAction(widget, entry);
+      }
+
+      private ensureSourceEditAction(
+        widget: HTMLElement,
+        entry: ManagedEntry
+      ): void {
+        const actions = widget.querySelector<HTMLElement>(
+          ":scope > .embed-actions"
+        );
+        const nativeEditAction = actions?.querySelector<HTMLElement>(
+          ".edit-block-button, .embed-action"
+        );
+
+        if (actions && nativeEditAction) {
+          actions.classList.remove(HIDDEN_CLASS);
+          entry.fallbackEditButton?.remove();
+          entry.fallbackEditButton = undefined;
+          return;
+        }
+
+        if (entry.fallbackEditButton?.isConnected) {
+          return;
+        }
+
+        const text = getStrings(plugin.getMermaidLanguage());
+        const button = createEl("button", {
+          cls: "mermaid-box-source-edit",
+          attr: {
+            "aria-label": text.sourceEditTooltip,
+            "data-tooltip-position": "left",
+            type: "button"
+          }
+        });
+
+        setIcon(button, "code-2");
+        button.addEventListener("click", (event) => {
+          event.preventDefault();
+          event.stopPropagation();
+          this.selectSource(entry);
+        });
+        widget.appendChild(button);
+        entry.fallbackEditButton = button;
+      }
+
+      private selectSource(entry: ManagedEntry): void {
+        const max = this.view.state.doc.length;
+        const from = Math.max(0, Math.min(entry.from, max));
+        const to = Math.max(from, Math.min(entry.to, max));
+
+        this.view.dispatch({
+          selection: { anchor: from, head: to },
+          scrollIntoView: true
+        });
+        this.view.focus();
       }
 
       private releaseWidget(widget: HTMLElement): void {
@@ -191,11 +271,13 @@ export function createLivePreviewExtension(plugin: LivePreviewHost) {
           child.classList.remove(HIDDEN_CLASS);
         }
 
+        entry.fallbackEditButton?.remove();
+        entry.fallbackEditButton = undefined;
         entry.renderer.destroy();
         widget.querySelector(`:scope > .${HOST_CLASS}`)?.remove();
       }
 
-      private findSource(widget: HTMLElement): string | null {
+      private findSource(widget: HTMLElement): MermaidSource | null {
         let offset: number;
 
         try {
@@ -237,8 +319,8 @@ export function createLivePreviewExtension(plugin: LivePreviewHost) {
             continue;
           }
 
-          const start = doc.line(openLine).to;
-          const end = doc.line(n).from;
+          const contentStart = doc.line(openLine).to;
+          const contentEnd = doc.line(n).from;
           const offsetInBlock =
             offset >= doc.line(openLine).from - 1 && offset <= doc.line(n).to + 1;
 
@@ -246,7 +328,11 @@ export function createLivePreviewExtension(plugin: LivePreviewHost) {
             return null;
           }
 
-          return doc.sliceString(start, end).replace(/\n$/, "");
+          return {
+            text: doc.sliceString(contentStart, contentEnd).replace(/\n$/, ""),
+            from: doc.line(openLine).from,
+            to: doc.line(n).to
+          };
         }
 
         return null;
