@@ -4,12 +4,22 @@ Replace Obsidian's built-in Mermaid renderer with the latest official Mermaid pa
 
 ## How it works
 
-MermaidBox bundles the official `mermaid` npm package and replaces Obsidian's
-global Mermaid rendering runtimes at load time.
+MermaidBox bundles the official `mermaid` npm package and renders standard
+`mermaid` code blocks through two host integrations:
 
-- Standard `mermaid` code blocks use the bundled Mermaid version.
+- Reading view: a Markdown post-processor with sort order `-100` replaces the
+  built-in Mermaid output before Obsidian's own post-processor runs.
+- Live preview: a CodeMirror editor extension detects Mermaid widgets, reads
+  the fenced source from the editor state, and replaces the built-in output.
+
+Obsidian 1.15 renders Mermaid through an internal `pele` closure. Replacing
+`window.pele` alone does not intercept those two code paths, which is why the
+plugin uses the integrations above instead.
+
+- Standard `mermaid` code blocks use the bundled official Mermaid version.
 - No custom code block language is required.
-- The global renderer can be disabled from MermaidBox settings.
+- The global renderer switch redraws open notes immediately.
+- Turning the switch off restores Obsidian's built-in renderer.
 - The plugin UI supports English, Chinese, or following Obsidian's language.
 
 ## Requirements
@@ -72,9 +82,10 @@ Attach it to a GitHub Release when publishing the plugin.
 
 ```text
 manifest.json       Obsidian plugin metadata
-main.ts             Plugin entry point and settings UI
+main.ts             Plugin entry point, reading view, and settings UI
 i18n.ts             English and Chinese strings
-mermaid-runtime.ts  Official Mermaid runtime and Obsidian Pele adapter
+mermaid-runtime.ts  Official Mermaid renderer
+live-preview.ts    Live preview widget takeover
 styles.css          Plugin styles
 esbuild.config.mjs  Build configuration
 version-bump.mjs    Keeps manifest/version metadata in sync

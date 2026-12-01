@@ -5,92 +5,43 @@ export { mermaid };
 
 export const MERMAID_VERSION = "12.4.0";
 
-interface PeleRenderOptions {
-  config?: Record<string, unknown>;
-  fontFamily?: string;
-  onRender?: (mounted: PeleMounted) => void;
-  onError?: (error: unknown) => void;
-}
+export class OfficialMermaidRenderer {
+  private renderVersion = 0;
+  private destroyed = false;
+  private readonly element: HTMLElement;
+  private readonly source: string;
+  private readonly getLanguage: () => LanguageSetting;
 
-export interface PeleMounted {
-  readonly source: string;
-  readonly error: unknown;
-  readonly result: unknown;
-  update(source: string): void;
-  refresh(): void;
-  destroy(): void;
-}
-
-export interface PeleApi {
-  mount(
+  constructor(
     element: HTMLElement,
     source: string,
-    options?: PeleRenderOptions
-  ): PeleMounted;
-  [key: string]: unknown;
-}
+    getLanguage: () => LanguageSetting
+  ) {
+    this.element = element;
+    this.source = source;
+    this.getLanguage = getLanguage;
+  }
 
-let renderCounter = 0;
+  async refresh(): Promise<void> {
+    const version = ++this.renderVersion;
+    const language = this.getLanguage();
+    const text = getStrings(language);
 
-export function createPeleAdapter(
-  originalPele: PeleApi | undefined,
-  getLanguage: () => LanguageSetting
-): PeleApi {
-  const adapter = Object.create(originalPele ?? Object.prototype) as PeleApi;
+    this.element.classList.remove("mermaid-box-error");
+    this.element.classList.add("mermaid-box-official");
 
-  const mount: PeleApi["mount"] = (
-    element: HTMLElement,
-    source: string,
-    options: PeleRenderOptions = {}
-  ): PeleMounted => {
-    let currentSource = source;
-    let currentError: unknown = undefined;
-    let currentResult: unknown = undefined;
-    let renderVersion = 0;
-    let destroyed = false;
-
-    const mounted: PeleMounted = {
-      get source() {
-        return currentSource;
-      },
-      get error() {
-        return currentError;
-      },
-      get result() {
-        return currentResult;
-      },
-      update(nextSource: string) {
-        currentSource = nextSource;
-        void render();
-      },
-      refresh() {
-        void render();
-      },
-      destroy() {
-        destroyed = true;
-        renderVersion++;
-        element.replaceChildren();
-      }
-    };
-
-    const render = async (): Promise<void> => {
-      const version = ++renderVersion;
-      const language = getLanguage();
-      const text = getStrings(language);
-
-      element.classList.remove("mermaid-box-error");
-      element.classList.add("mermaid-box-official");
-
-      if (!currentSource.trim()) {
-        currentError = new Error(text.emptyDiagramError);
-        showError(element, text.emptyDiagramError, text.renderErrorTitle);
-        options.onError?.(currentError);
+    if (!this.source.trim()) {
+      if (version !== this.renderVersion || this.destroyed) {
         return;
       }
 
-      try {
+      showError(this.element, text.emptyDiagramError, text.renderErrorTitle);
+      return;
+    }
+
+    try {
+      const result = await enqueueRender(async () => {
         mermaid.initialize({
-          ...options.config,
           startOnLoad: false,
           securityLevel: "strict",
           suppressErrorRendering: true,
@@ -98,49 +49,55 @@ export function createPeleAdapter(
             ? "dark"
             : "default",
           fontFamily:
-            options.fontFamily ??
-            getComputedStyle(document.body).getPropertyValue("--font-mermaid")
+            getComputedStyle(document.body).getPropertyValue("--font-mermaid") ||
+            "sans-serif"
         });
 
-        const id = `mermaid-box-${Date.now()}-${renderCounter++}`;
-        const result = await mermaid.render(id, currentSource.trim());
+        return mermaid.render(nextRenderId(), this.source.trim());
+      });
 
-        if (destroyed || version !== renderVersion) {
-          return;
-        }
-
-        const svg = parseSvg(result.svg);
-        svg.setAttribute("data-mermaid-box-version", MERMAID_VERSION);
-        element.replaceChildren(svg);
-        currentError = undefined;
-        currentResult = result;
-        result.bindFunctions?.(element);
-        options.onRender?.(mounted);
-      } catch (error) {
-        if (destroyed || version !== renderVersion) {
-          return;
-        }
-
-        currentError = error;
-        const message = error instanceof Error ? error.message : String(error);
-        console.error("MermaidBox: failed to render Mermaid diagram", error);
-        showError(element, message, text.renderErrorTitle);
-        options.onError?.(error);
+      if (version !== this.renderVersion || this.destroyed) {
+        return;
       }
-    };
 
-    void render();
-    return mounted;
-  };
+      const svg = parseSvg(result.svg);
+      svg.setAttribute("data-mermaid-box-version", MERMAID_VERSION);
+      this.element.dataset.mermaidBoxVersion = MERMAID_VERSION;
+      this.element.replaceChildren(svg);
+      this.element.classList.remove("mermaid-box-error");
+      result.bindFunctions?.(this.element);
+    } catch (error) {
+      if (version !== this.renderVersion || this.destroyed) {
+        return;
+      }
 
-  Object.defineProperty(adapter, "mount", {
-    configurable: true,
-    enumerable: true,
-    writable: true,
-    value: mount
-  });
+      console.error("MermaidBox: failed to render Mermaid diagram", error);
+      const message = error instanceof Error ? error.message : String(error);
+      showError(this.element, message, text.renderErrorTitle);
+    }
+  }
 
-  return adapter;
+  destroy(): void {
+    this.destroyed = true;
+    this.renderVersion++;
+    this.element.replaceChildren();
+  }
+}
+
+let renderQueue: Promise<void> = Promise.resolve();
+let renderCounter = 0;
+
+function enqueueRender<T>(task: () => Promise<T>): Promise<T> {
+  const next = renderQueue.then(task, task);
+  renderQueue = next.then(
+    () => undefined,
+    () => undefined
+  );
+  return next;
+}
+
+function nextRenderId(): string {
+  return `mermaid-box-${Date.now()}-${renderCounter++}`;
 }
 
 function parseSvg(svg: string): SVGSVGElement {

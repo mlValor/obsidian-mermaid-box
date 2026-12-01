@@ -11,6 +11,7 @@ export interface PluginStrings {
   settingsHeading: string;
   rendererSummary: (mermaidVersion: string) => string;
   rendererSummaryDisabled: string;
+  rendererSwitchHint: string;
   useOfficialRendererName: string;
   useOfficialRendererDesc: string;
   languageName: string;
@@ -22,7 +23,6 @@ export interface PluginStrings {
   showStartupNoticeDesc: string;
   renderErrorTitle: string;
   emptyDiagramError: string;
-  runtimeReplaceError: string;
 }
 
 const strings: Record<PluginLanguage, PluginStrings> = {
@@ -30,16 +30,18 @@ const strings: Record<PluginLanguage, PluginStrings> = {
     ribbonTooltip: "MermaidBox: show renderer status",
     commandShowStatus: "Show renderer status",
     activeNotice: (version) =>
-      `MermaidBox is active. Obsidian is using the bundled official Mermaid ${version}.`,
+      `MermaidBox is active. Notes are using the bundled official Mermaid ${version}.`,
     disabledNotice:
       "MermaidBox is disabled. Obsidian is using its built-in Mermaid renderer.",
     settingsHeading: "MermaidBox settings",
     rendererSummary: (version) =>
       `Global renderer: bundled official Mermaid ${version}`,
     rendererSummaryDisabled: "Global renderer: Obsidian built-in Mermaid",
+    rendererSwitchHint:
+      "The switch redraws open notes immediately. The status above shows the selected mode.",
     useOfficialRendererName: "Use bundled official Mermaid renderer globally",
     useOfficialRendererDesc:
-      "Replace Obsidian's Mermaid renderer with the bundled official Mermaid package. Turn off to restore Obsidian's built-in renderer.",
+      "Render standard Mermaid code blocks with the bundled official Mermaid package in reading view and live preview. Turn off to restore Obsidian's built-in renderer.",
     languageName: "Language",
     languageDesc:
       'Choose the plugin language. "Follow Obsidian" uses the current app language.',
@@ -49,23 +51,23 @@ const strings: Record<PluginLanguage, PluginStrings> = {
     showStartupNoticeName: "Show startup notice",
     showStartupNoticeDesc: "Display a notice when MermaidBox is loaded.",
     renderErrorTitle: "Mermaid render error",
-    emptyDiagramError: "The Mermaid code block is empty.",
-    runtimeReplaceError: "MermaidBox could not replace Obsidian's Mermaid runtime."
+    emptyDiagramError: "The Mermaid code block is empty."
   },
   zh: {
     ribbonTooltip: "MermaidBox：查看渲染器状态",
     commandShowStatus: "查看渲染器状态",
     activeNotice: (version) =>
-      `MermaidBox 已启用。Obsidian 当前使用插件内置的官方 Mermaid ${version}。`,
+      `MermaidBox 已启用。笔记当前使用插件内置的官方 Mermaid ${version}。`,
     disabledNotice:
       "MermaidBox 已关闭。Obsidian 当前使用自带的 Mermaid 渲染器。",
     settingsHeading: "MermaidBox 设置",
     rendererSummary: (version) =>
       `全局渲染器：插件内置官方 Mermaid ${version}`,
     rendererSummaryDisabled: "全局渲染器：Obsidian 自带 Mermaid",
+    rendererSwitchHint: "切换开关会立即重绘已打开的笔记，上方状态会同步更新。",
     useOfficialRendererName: "全局使用插件内置的官方 Mermaid 渲染器",
     useOfficialRendererDesc:
-      "将 Obsidian 的 Mermaid 渲染器替换为插件打包的官方版本。关闭后会恢复 Obsidian 自带的渲染器。",
+      "在阅读视图和实时预览中，用插件打包的官方 Mermaid 渲染标准 Mermaid 代码块。关闭后会恢复 Obsidian 自带的渲染器。",
     languageName: "语言",
     languageDesc:
       "选择插件界面语言。“跟随 Obsidian”会使用软件当前语言。",
@@ -75,8 +77,7 @@ const strings: Record<PluginLanguage, PluginStrings> = {
     showStartupNoticeName: "启动时显示提示",
     showStartupNoticeDesc: "MermaidBox 加载时显示一条提示。",
     renderErrorTitle: "Mermaid 渲染错误",
-    emptyDiagramError: "Mermaid 代码块内容为空。",
-    runtimeReplaceError: "MermaidBox 无法替换 Obsidian 的 Mermaid 运行时。"
+    emptyDiagramError: "Mermaid 代码块内容为空。"
   }
 };
 

@@ -1,7 +1,14 @@
-.mermaid-box-official {
+.mermaid-box-rendered,
+.mermaid-box-live-host {
+  box-sizing: border-box;
+  min-width: 0;
   margin: 1rem 0;
   overflow-x: auto;
   text-align: center;
+}
+
+.mermaid-box-official {
+  min-width: 0;
 }
 
 .mermaid-box-official svg {
@@ -9,6 +16,14 @@
   max-width: 100%;
   height: auto;
   margin: 0 auto;
+}
+
+.mermaid-box-live-guard > :not(.mermaid-box-live-host) {
+  display: none !important;
+}
+
+.mermaid-box-live-hidden {
+  display: none !important;
 }
 
 .mermaid-box-error {
@@ -27,6 +42,41 @@
 .mermaid-box-error pre {
   margin: 0;
   white-space: pre-wrap;
+}
+
+.mermaid-box-status {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0.75rem 0 0.25rem;
+  padding: 0.65rem 0.8rem;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-m);
+  font-weight: var(--font-semibold);
+}
+
+.mermaid-box-status::before {
+  width: 0.55rem;
+  height: 0.55rem;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  content: "";
+  background: var(--text-muted);
+}
+
+.mermaid-box-status.is-enabled {
+  color: var(--text-success);
+  border-color: color-mix(in srgb, var(--text-success) 45%, transparent);
+  background: color-mix(in srgb, var(--text-success) 8%, transparent);
+}
+
+.mermaid-box-status.is-enabled::before {
+  background: var(--text-success);
+  box-shadow: 0 0 0 0.2rem color-mix(in srgb, var(--text-success) 16%, transparent);
+}
+
+.mermaid-box-status.is-disabled {
+  color: var(--text-muted);
 }
 
 .mermaid-box-setting-version {
