@@ -9,3 +9,6 @@ main.js.map
 Thumbs.db
 .idea/
 .vscode/
+
+dev-dist/
+.agent/.obsidian/

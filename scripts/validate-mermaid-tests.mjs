@@ -1,66 +1,62 @@
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
-import { JSDOM } from "jsdom";
+import {
+  createMermaidParser,
+  extractMermaidBlocks
+} from "./mermaid-test-environment.mjs";
 
-const dom = new JSDOM("<!doctype html><html><body></body></html>", {
-  pretendToBeVisual: true,
-  url: "https://mermaid.test/"
-});
-globalThis.window = dom.window;
-globalThis.document = dom.window.document;
-Object.defineProperty(globalThis, "navigator", {
-  value: dom.window.navigator,
-  configurable: true
-});
-globalThis.Element = dom.window.Element;
-globalThis.HTMLElement = dom.window.HTMLElement;
-globalThis.SVGElement = dom.window.SVGElement;
-globalThis.Node = dom.window.Node;
-for (const name of [
-  "DocumentFragment",
-  "XMLSerializer",
-  "MutationObserver",
-  "getComputedStyle",
-  "DOMParser"
-]) {
-  globalThis[name] = dom.window[name];
-}
-
-const { default: mermaid } = await import("mermaid");
-mermaid.initialize({
-  startOnLoad: false,
-  securityLevel: "strict",
-  suppressErrorRendering: true
-});
-
+const mermaid = await createMermaidParser();
 const root = path.resolve("test-vault");
 const files = (await readdir(root))
   .filter((name) => name.toLowerCase().endsWith(".md"))
   .sort();
-let failures = 0;
-let total = 0;
+
+let validPassed = 0;
+let validTotal = 0;
+let invalidRejected = 0;
+let invalidTotal = 0;
+let unexpectedPasses = 0;
+let unexpectedFailures = 0;
 
 for (const file of files) {
   const text = await readFile(path.join(root, file), "utf8");
-  const blocks = Array.from(
-    text.matchAll(/```mermaid\s*\r?\n([\s\S]*?)```/g),
-    (match) => match[1].trim()
+  const expectedInvalid = text.includes(
+    "<!-- mermaid-box-test: expected-invalid -->"
   );
+  const blocks = extractMermaidBlocks(text);
 
   for (const [index, source] of blocks.entries()) {
-    total += 1;
+    if (expectedInvalid) {
+      invalidTotal += 1;
+      try {
+        await mermaid.parse(source);
+        unexpectedPasses += 1;
+        console.error(`FAIL ${file} #${index + 1}: expected invalid block parsed`);
+      } catch {
+        invalidRejected += 1;
+        console.log(`EXPECTED FAIL ${file} #${index + 1}`);
+      }
+      continue;
+    }
+
+    validTotal += 1;
     try {
       await mermaid.parse(source);
+      validPassed += 1;
       console.log(`PASS ${file} #${index + 1}`);
     } catch (error) {
-      failures += 1;
+      unexpectedFailures += 1;
       console.error(`FAIL ${file} #${index + 1}`);
       console.error(error instanceof Error ? error.message : error);
     }
   }
 }
 
-console.log(`\n${total - failures}/${total} Mermaid blocks parsed successfully.`);
-if (failures > 0) {
+console.log(
+  `\n${validPassed}/${validTotal} valid Mermaid blocks parsed; ` +
+    `${invalidRejected}/${invalidTotal} invalid Mermaid blocks rejected as expected.`
+);
+
+if (unexpectedPasses > 0 || unexpectedFailures > 0) {
   process.exit(1);
 }

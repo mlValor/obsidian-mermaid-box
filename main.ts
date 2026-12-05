@@ -1,56 +1,82 @@
 import {
   App,
   Command,
-  MarkdownPostProcessorContext,
-  MarkdownRenderChild,
+  Editor,
   MarkdownView,
   Notice,
   Plugin,
   PluginSettingTab,
-  Setting
+  Setting,
+  WorkspaceLeaf
 } from "obsidian";
 import { getStrings, type LanguageSetting } from "./i18n";
-import { createLivePreviewExtension } from "./live-preview";
+import { createLivePreviewExtension } from "./src/adapters/obsidian/live-preview";
+import { MERMAID_VERSION } from "./mermaid-runtime";
+import { ObsidianHostActions } from "./src/adapters/obsidian/host-actions";
+import { ObsidianVisualEditorSaveService } from "./src/adapters/obsidian/visual-editor-save";
+import { VisualModeModal } from "./src/adapters/obsidian/visual-mode-modal";
+import { locateMermaidBlock } from "./src/core/visual-editor/block-location";
 import {
-  MERMAID_VERSION,
-  OfficialMermaidRenderer,
-  type DiagramColorTheme
-} from "./mermaid-runtime";
-
-interface MermaidBoxSettings {
-  useOfficialRenderer: boolean;
-  colorTheme: DiagramColorTheme;
-  language: LanguageSetting;
-  showStartupNotice: boolean;
-}
-
-const DEFAULT_SETTINGS: MermaidBoxSettings = {
-  useOfficialRenderer: true,
-  colorTheme: "official",
-  language: "auto",
-  showStartupNotice: false
-};
-
-const COLOR_THEMES = new Set<DiagramColorTheme>([
-  "obsidian",
-  "official",
-  "default",
-  "dark",
-  "forest",
-  "neutral",
-  "base"
-]);
+  renderMermaidReadingBlocks,
+  type ReadingDiagramBlock
+} from "./src/adapters/obsidian/reading-view";
+import type { DiagramColorTheme } from "./src/core/renderer";
+import {
+  DEFAULT_SETTINGS,
+  normalizeSettings,
+  type MermaidBoxSettings
+} from "./src/core/settings";
+import type {
+  HostActions,
+  HostFailureCode,
+  HostResult,
+  HostSnapshot,
+  MermaidBlockLocation,
+  OpenSourceEditorRequest,
+  OpenVisualModeRequest
+} from "./src/types/host";
 
 export default class MermaidBoxPlugin extends Plugin {
-  settings: MermaidBoxSettings = DEFAULT_SETTINGS;
+  settings: MermaidBoxSettings = { ...DEFAULT_SETTINGS };
 
   private statusCommand: Command | null = null;
   private ribbonElement: HTMLElement | null = null;
-  private readonly readingBlocks = new Set<MermaidBoxReadingBlock>();
+  private hostActions: ObsidianHostActions | null = null;
+  private visualEditorSaveService: ObsidianVisualEditorSaveService | null = null;
+  private visualModeModal: VisualModeModal | null = null;
+  private readonly hostSnapshotListeners = new Set<
+    (snapshot: HostSnapshot) => void
+  >();
+  private readonly readingBlocks = new Set<ReadingDiagramBlock>();
   private readonly livePreviewRescans = new Set<(force: boolean) => void>();
 
   async onload(): Promise<void> {
     await this.loadSettings();
+
+    this.visualEditorSaveService = new ObsidianVisualEditorSaveService(
+      this.app,
+      () => this.getDiagramColorTheme(),
+      () => this.refreshOpenPreviews()
+    );
+    this.hostActions = new ObsidianHostActions({
+      getSnapshot: () => this.getHostSnapshot(),
+      subscribeSnapshot: (listener) => {
+        this.hostSnapshotListeners.add(listener);
+        return () => {
+          this.hostSnapshotListeners.delete(listener);
+        };
+      },
+      openSourceEditor: (request) => this.openSourceEditor(request),
+      openVisualMode: (request) => this.openVisualMode(request),
+      saveMermaidBlock: (request) =>
+        this.visualEditorSaveService?.save(request) ??
+        Promise.resolve({
+          ok: false,
+          code: "write_failed",
+          message: "The visual editor save service is not initialized.",
+          draftSource: request.candidateSource
+        })
+    });
 
     this.ribbonElement = this.addRibbonIcon(
       "git-branch",
@@ -65,7 +91,7 @@ export default class MermaidBoxPlugin extends Plugin {
     });
 
     this.registerMarkdownPostProcessor(
-      (element, context) => this.renderMermaidBlocks(element, context),
+      (element, context) => renderMermaidReadingBlocks(element, context, this),
       -100
     );
     this.registerEditorExtension(createLivePreviewExtension(this));
@@ -79,6 +105,7 @@ export default class MermaidBoxPlugin extends Plugin {
 
     this.registerEvent(
       this.app.workspace.on("css-change", () => {
+        this.emitHostSnapshot();
         if (this.settings.useOfficialRenderer) {
           this.refreshAllDiagrams();
         }
@@ -91,29 +118,21 @@ export default class MermaidBoxPlugin extends Plugin {
   }
 
   onunload(): void {
+    this.closeVisualMode();
     for (const block of Array.from(this.readingBlocks)) {
       block.destroy();
     }
     this.readingBlocks.clear();
     this.livePreviewRescans.clear();
+    this.hostSnapshotListeners.clear();
+    this.hostActions?.dispose();
+    this.hostActions = null;
+    this.visualEditorSaveService = null;
   }
 
   async loadSettings(): Promise<void> {
-    const data = (await this.loadData()) as Record<string, unknown> | null;
-    const storedTheme = data?.colorTheme;
-
-    this.settings = Object.assign({}, DEFAULT_SETTINGS, data) as MermaidBoxSettings;
-
-    if (storedTheme === "mermaid") {
-      this.settings.colorTheme = "official";
-    } else if (
-      typeof storedTheme !== "string" ||
-      !COLOR_THEMES.has(storedTheme as DiagramColorTheme)
-    ) {
-      this.settings.colorTheme = DEFAULT_SETTINGS.colorTheme;
-    } else {
-      this.settings.colorTheme = storedTheme as DiagramColorTheme;
-    }
+    const data = (await this.loadData()) as unknown;
+    this.settings = normalizeSettings(data);
   }
 
   async saveSettings(): Promise<void> {
@@ -132,6 +151,13 @@ export default class MermaidBoxPlugin extends Plugin {
     return this.settings.colorTheme;
   }
 
+  getHostActions(): HostActions {
+    if (!this.hostActions) {
+      throw new Error("MermaidBox host actions are not initialized.");
+    }
+    return this.hostActions;
+  }
+
   registerLivePreviewRescan(
     callback: (force: boolean) => void
   ): () => void {
@@ -141,15 +167,23 @@ export default class MermaidBoxPlugin extends Plugin {
     };
   }
 
-  registerReadingBlock(block: MermaidBoxReadingBlock): void {
+  registerReadingBlock(block: ReadingDiagramBlock): void {
     this.readingBlocks.add(block);
   }
 
-  unregisterReadingBlock(block: MermaidBoxReadingBlock): void {
+  unregisterReadingBlock(block: ReadingDiagramBlock): void {
     this.readingBlocks.delete(block);
   }
 
   applyRendererMode(): void {
+    if (!this.settings.useOfficialRenderer) {
+      this.closeVisualMode();
+      for (const block of Array.from(this.readingBlocks)) {
+        block.destroy();
+      }
+      this.readingBlocks.clear();
+    }
+
     this.rescanLivePreview(false);
     this.refreshOpenPreviews();
   }
@@ -159,6 +193,7 @@ export default class MermaidBoxPlugin extends Plugin {
       void block.refresh();
     }
     this.rescanLivePreview(true);
+    this.visualModeModal?.refresh();
   }
 
   refreshOpenPreviews(): void {
@@ -187,42 +222,142 @@ export default class MermaidBoxPlugin extends Plugin {
       this.ribbonElement.setAttribute("aria-label", text.ribbonTooltip);
       this.ribbonElement.setAttribute("data-tooltip", text.ribbonTooltip);
     }
-  }
-
-  private renderMermaidBlocks(
-    root: HTMLElement,
-    context: MarkdownPostProcessorContext
-  ): void {
-    if (!this.settings.useOfficialRenderer) {
-      return;
-    }
-
-    const codeBlocks = Array.from(
-      root.querySelectorAll<HTMLElement>("code.language-mermaid")
-    );
-
-    for (const codeBlock of codeBlocks) {
-      const parent = codeBlock.parentElement;
-      if (!parent) {
-        continue;
-      }
-
-      const container = createDiv({ cls: "mermaid-box-rendered" });
-      parent.replaceWith(container);
-      context.addChild(
-        new MermaidBoxReadingBlock(
-          container,
-          codeBlock.textContent ?? "",
-          this
-        )
-      );
-    }
+    this.emitHostSnapshot();
   }
 
   private rescanLivePreview(force: boolean): void {
     for (const rescan of Array.from(this.livePreviewRescans)) {
       rescan(force);
     }
+  }
+
+  private emitHostSnapshot(): void {
+    const snapshot = this.getHostSnapshot();
+    for (const listener of Array.from(this.hostSnapshotListeners)) {
+      listener(snapshot);
+    }
+  }
+
+  private getHostSnapshot(): HostSnapshot {
+    return {
+      theme: {
+        dark: document.body.classList.contains("theme-dark"),
+        cssVariables: {}
+      },
+      language: {
+        language: this.settings.language
+      }
+    };
+  }
+
+  private async openSourceEditor(
+    request: OpenSourceEditorRequest
+  ): Promise<HostResult> {
+    const leaf = this.findMarkdownLeaf(request.block.filePath);
+    if (!leaf) {
+      return hostFailure(
+        "not_available",
+        "The matching Markdown file is not open in a Markdown view."
+      );
+    }
+
+    await this.app.workspace.revealLeaf(leaf);
+
+    const initialView = leaf.view;
+    if (!(initialView instanceof MarkdownView)) {
+      return hostFailure("not_available", "The target view is not a Markdown view.");
+    }
+
+    if (initialView.getMode() !== "source") {
+      const state = leaf.getViewState();
+      await leaf.setViewState({
+        ...state,
+        state: {
+          ...(state.state ?? {}),
+          mode: "source"
+        }
+      });
+    }
+
+    const view = leaf.view;
+    if (!(view instanceof MarkdownView)) {
+      return hostFailure("not_available", "Could not switch to source mode.");
+    }
+
+    let block = request.block;
+    if (request.source !== undefined) {
+      const located = locateMermaidBlock(
+        view.editor.getValue(),
+        request.block,
+        request.source
+      );
+      if (located.ok) {
+        block = located.located.block;
+      }
+    }
+
+    const range = resolveEditorRange(view.editor, block);
+    view.editor.setSelection(range.from, range.to);
+    view.editor.scrollIntoView({ from: range.from, to: range.from }, false);
+    view.editor.focus();
+    return { ok: true };
+  }
+
+  private async openVisualMode(
+    request: OpenVisualModeRequest
+  ): Promise<HostResult> {
+    if (!this.settings.useOfficialRenderer) {
+      return hostFailure(
+        "not_available",
+        "The bundled Mermaid renderer is disabled."
+      );
+    }
+
+    this.closeVisualMode();
+    const modal = new VisualModeModal(this.app, {
+      request,
+      host: this.getHostActions(),
+      getLanguage: () => this.getMermaidLanguage(),
+      getColorTheme: () => this.getDiagramColorTheme(),
+      onClosed: (closedModal) => {
+        if (this.visualModeModal === closedModal) {
+          this.visualModeModal = null;
+        }
+      }
+    });
+    this.visualModeModal = modal;
+    modal.open();
+    return { ok: true };
+  }
+
+  private closeVisualMode(): void {
+    const modal = this.visualModeModal;
+    this.visualModeModal = null;
+    modal?.close();
+  }
+
+  private findMarkdownLeaf(filePath: string): WorkspaceLeaf | null {
+    let matchingLeaf: WorkspaceLeaf | null = null;
+    this.app.workspace.iterateAllLeaves((leaf) => {
+      if (matchingLeaf) {
+        return;
+      }
+
+      const view = leaf.view;
+      if (view instanceof MarkdownView && view.file?.path === filePath) {
+        matchingLeaf = leaf;
+      }
+    });
+
+    if (matchingLeaf) {
+      return matchingLeaf;
+    }
+
+    if (!filePath) {
+      return this.app.workspace.getActiveViewOfType(MarkdownView)?.leaf ?? null;
+    }
+
+    return null;
   }
 
   private showStatusNotice(): void {
@@ -232,44 +367,6 @@ export default class MermaidBoxPlugin extends Plugin {
         ? text.activeNotice(MERMAID_VERSION)
         : text.disabledNotice
     );
-  }
-}
-
-class MermaidBoxReadingBlock extends MarkdownRenderChild {
-  private readonly renderer: OfficialMermaidRenderer;
-  private readonly plugin: MermaidBoxPlugin;
-
-  constructor(
-    containerEl: HTMLElement,
-    source: string,
-    plugin: MermaidBoxPlugin
-  ) {
-    super(containerEl);
-    this.plugin = plugin;
-    this.renderer = new OfficialMermaidRenderer(
-      containerEl,
-      source,
-      () => this.plugin.settings.language,
-      () => this.plugin.settings.colorTheme
-    );
-  }
-
-  onload(): void {
-    this.plugin.registerReadingBlock(this);
-    void this.renderer.refresh();
-  }
-
-  onunload(): void {
-    this.plugin.unregisterReadingBlock(this);
-    this.renderer.destroy();
-  }
-
-  refresh(): Promise<void> {
-    return this.renderer.refresh();
-  }
-
-  destroy(): void {
-    this.renderer.destroy();
   }
 }
 
@@ -369,4 +466,45 @@ class MermaidBoxSettingTab extends PluginSettingTab {
           })
       );
   }
+}
+
+function resolveEditorRange(
+  editor: Editor,
+  block: MermaidBlockLocation
+): { readonly from: { line: number; ch: number }; readonly to: { line: number; ch: number } } {
+  if (block.lineStart !== undefined && block.lineEnd !== undefined) {
+    const lastLine = editor.lastLine();
+    const startLine = clampLine(block.lineStart, lastLine);
+    const endLine = clampLine(block.lineEnd, lastLine);
+    const from = { line: startLine, ch: 0 };
+    const to = {
+      line: endLine,
+      ch: editor.getLine(endLine).length
+    };
+    return { from, to };
+  }
+
+  const length = editor.getValue().length;
+  const fromOffset = clampOffset(block.sourceFrom, length);
+  const toOffset = clampOffset(block.sourceTo, length, fromOffset);
+  return {
+    from: editor.offsetToPos(fromOffset),
+    to: editor.offsetToPos(toOffset)
+  };
+}
+
+function clampLine(value: number, lastLine: number): number {
+  return Math.max(0, Math.min(value, lastLine));
+}
+
+function clampOffset(value: number, length: number, minimum = 0): number {
+  return Math.max(minimum, Math.min(value, length));
+}
+
+function hostFailure(code: HostFailureCode, detail?: string): HostResult {
+  return {
+    ok: false,
+    code,
+    detail
+  };
 }

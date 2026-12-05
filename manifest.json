@@ -1,9 +1,9 @@
 {
   "id": "mermaid-box",
   "name": "MermaidBox",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "minAppVersion": "1.8.7",
-  "description": "Globally replace Obsidian Mermaid with the latest official Mermaid package.",
+  "description": "Interactive Mermaid viewing, source editing, and SVG/PNG export powered by the bundled official renderer.",
   "author": "mlValor",
   "isDesktopOnly": false,
   "authorUrl": "https://github.com/mlValor"

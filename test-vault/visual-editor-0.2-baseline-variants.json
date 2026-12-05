@@ -1,0 +1,8 @@
+{
+  "description": "Source byte variants for the 0.2 visual editor baseline. Strings are decoded by the baseline test; no trailing whitespace is stored directly in a Markdown file.",
+  "sources": {
+    "lf": "flowchart LR\n    alpha[Alpha] --> beta[Beta]\n",
+    "crlf": "flowchart LR\r\n    alpha[Alpha] --> beta[Beta]\r\n",
+    "trailingWhitespace": "flowchart LR   \r\n    alpha[Alpha] --> beta[Beta]   \r\n"
+  }
+}
