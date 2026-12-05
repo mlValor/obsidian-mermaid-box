@@ -4,12 +4,12 @@ import {
   ViewPlugin,
   ViewUpdate
 } from "@codemirror/view";
-import { setIcon } from "obsidian";
-import { getStrings, type LanguageSetting } from "./i18n";
-import {
-  OfficialMermaidRenderer,
-  type DiagramColorTheme
-} from "./mermaid-runtime";
+import { editorInfoField } from "obsidian";
+import type { LanguageSetting } from "../../core/i18n";
+import { createDiagramBaseName } from "./diagram-file-name";
+import { ObsidianDiagramSurface } from "./diagram-surface";
+import type { DiagramColorTheme } from "../../core/renderer";
+import type { HostActions, MermaidBlockLocation } from "../../types/host";
 
 const WIDGET_SELECTOR = ".cm-embed-block.cm-lang-mermaid";
 const HOST_CLASS = "mermaid-box-live-host";
@@ -23,21 +23,22 @@ interface LivePreviewHost {
   isOfficialRendererEnabled(): boolean;
   getMermaidLanguage(): LanguageSetting;
   getDiagramColorTheme(): DiagramColorTheme;
+  getHostActions(): HostActions;
   registerLivePreviewRescan(callback: (force: boolean) => void): () => void;
 }
 
 interface MermaidSource {
   text: string;
-  from: number;
-  to: number;
+  blockFrom: number;
+  blockTo: number;
+  sourceFrom: number;
+  sourceTo: number;
 }
 
 interface ManagedEntry {
   source: string;
-  from: number;
-  to: number;
-  renderer: OfficialMermaidRenderer;
-  fallbackEditButton?: HTMLButtonElement;
+  block: MermaidBlockLocation;
+  surface: ObsidianDiagramSurface;
 }
 
 export function createLivePreviewExtension(plugin: LivePreviewHost) {
@@ -46,7 +47,8 @@ export function createLivePreviewExtension(plugin: LivePreviewHost) {
       private readonly managed = new Map<HTMLElement, ManagedEntry>();
       private readonly observer: MutationObserver;
       private readonly unregisterRescan: () => void;
-      private scheduled = false;
+      private animationFrame: number | null = null;
+      private restoreScrollFrame: number | null = null;
       private forceRender = false;
       private destroyed = false;
 
@@ -72,6 +74,14 @@ export function createLivePreviewExtension(plugin: LivePreviewHost) {
 
       destroy(): void {
         this.destroyed = true;
+        if (this.animationFrame !== null) {
+          window.cancelAnimationFrame(this.animationFrame);
+          this.animationFrame = null;
+        }
+        if (this.restoreScrollFrame !== null) {
+          window.cancelAnimationFrame(this.restoreScrollFrame);
+          this.restoreScrollFrame = null;
+        }
         this.unregisterRescan();
         this.observer.disconnect();
         for (const [widget, entry] of Array.from(this.managed)) {
@@ -81,13 +91,12 @@ export function createLivePreviewExtension(plugin: LivePreviewHost) {
       }
 
       private schedule(): void {
-        if (this.scheduled || this.destroyed) {
+        if (this.animationFrame !== null || this.destroyed) {
           return;
         }
 
-        this.scheduled = true;
-        window.requestAnimationFrame(() => {
-          this.scheduled = false;
+        this.animationFrame = window.requestAnimationFrame(() => {
+          this.animationFrame = null;
           if (!this.destroyed) {
             this.scan();
           }
@@ -132,10 +141,10 @@ export function createLivePreviewExtension(plugin: LivePreviewHost) {
 
         const current = this.managed.get(widget);
         const host = widget.querySelector<HTMLElement>(`:scope > .${HOST_CLASS}`);
+        const sourcePath = this.getSourcePath();
 
         if (current && current.source === source.text && host) {
-          current.from = source.from;
-          current.to = source.to;
+          current.block = createBlockLocation(sourcePath, source);
           this.hideCoreOutput(widget, host, current);
           return;
         }
@@ -148,25 +157,33 @@ export function createLivePreviewExtension(plugin: LivePreviewHost) {
         const nextHost = createDiv({ cls: HOST_CLASS });
         widget.appendChild(nextHost);
 
-        const renderer = new OfficialMermaidRenderer(
-          nextHost,
-          source.text,
-          () => plugin.getMermaidLanguage(),
-          () => plugin.getDiagramColorTheme()
-        );
-        const entry: ManagedEntry = {
+        let entry: ManagedEntry | null = null;
+        const surface = new ObsidianDiagramSurface(nextHost, {
           source: source.text,
-          from: source.from,
-          to: source.to,
-          renderer
+          exportBaseName: createDiagramBaseName(sourcePath),
+          host: plugin.getHostActions(),
+          getLanguage: () => plugin.getMermaidLanguage(),
+          getColorTheme: () => plugin.getDiagramColorTheme(),
+          getBlockLocation: () =>
+            entry?.block ?? createBlockLocation(this.getSourcePath(), source),
+          openSourceInPlace: () => {
+            if (entry) {
+              this.selectSource(entry.block);
+            }
+          }
+        });
+        entry = {
+          source: source.text,
+          block: createBlockLocation(sourcePath, source),
+          surface
         };
         this.managed.set(widget, entry);
 
-        void renderer.refresh().then(() => {
+        void surface.refresh().then(() => {
           if (
             !this.destroyed &&
             widget.isConnected &&
-            this.managed.get(widget)?.renderer === renderer
+            this.managed.get(widget)?.surface === surface
           ) {
             this.hideCoreOutput(widget, nextHost, entry);
           }
@@ -178,10 +195,8 @@ export function createLivePreviewExtension(plugin: LivePreviewHost) {
         host: HTMLElement,
         entry: ManagedEntry
       ): void {
-        if (
-          !host.classList.contains("mermaid-box-official") &&
-          !host.classList.contains("mermaid-box-error")
-        ) {
+        const viewer = host.querySelector(".mermaid-box-viewer");
+        if (!viewer) {
           return;
         }
 
@@ -193,62 +208,26 @@ export function createLivePreviewExtension(plugin: LivePreviewHost) {
             child.classList.remove(HIDDEN_CLASS);
           }
         }
-
-        this.ensureSourceEditAction(widget, entry);
       }
 
-      private ensureSourceEditAction(
-        widget: HTMLElement,
-        entry: ManagedEntry
-      ): void {
-        const actions = widget.querySelector<HTMLElement>(
-          ":scope > .embed-actions"
-        );
-        const nativeEditAction = actions?.querySelector<HTMLElement>(
-          ".edit-block-button, .embed-action"
-        );
-
-        if (actions && nativeEditAction) {
-          actions.classList.remove(HIDDEN_CLASS);
-          entry.fallbackEditButton?.remove();
-          entry.fallbackEditButton = undefined;
-          return;
-        }
-
-        if (entry.fallbackEditButton?.isConnected) {
-          return;
-        }
-
-        const text = getStrings(plugin.getMermaidLanguage());
-        const button = createEl("button", {
-          cls: "mermaid-box-source-edit",
-          attr: {
-            "aria-label": text.sourceEditTooltip,
-            "data-tooltip-position": "left",
-            type: "button"
-          }
-        });
-
-        setIcon(button, "code-2");
-        button.addEventListener("click", (event) => {
-          event.preventDefault();
-          event.stopPropagation();
-          this.selectSource(entry);
-        });
-        widget.appendChild(button);
-        entry.fallbackEditButton = button;
-      }
-
-      private selectSource(entry: ManagedEntry): void {
+      private selectSource(block: MermaidBlockLocation): void {
         const max = this.view.state.doc.length;
-        const from = Math.max(0, Math.min(entry.from, max));
-        const to = Math.max(from, Math.min(entry.to, max));
+        const from = Math.max(0, Math.min(block.sourceFrom, max));
+        const scrollTop = this.view.scrollDOM.scrollTop;
 
         this.view.dispatch({
-          selection: { anchor: from, head: to },
-          scrollIntoView: true
+          selection: { anchor: from }
         });
         this.view.focus();
+        if (this.restoreScrollFrame !== null) {
+          window.cancelAnimationFrame(this.restoreScrollFrame);
+        }
+        this.restoreScrollFrame = window.requestAnimationFrame(() => {
+          this.restoreScrollFrame = null;
+          if (!this.destroyed) {
+            this.view.scrollDOM.scrollTop = scrollTop;
+          }
+        });
       }
 
       private releaseWidget(widget: HTMLElement): void {
@@ -271,9 +250,7 @@ export function createLivePreviewExtension(plugin: LivePreviewHost) {
           child.classList.remove(HIDDEN_CLASS);
         }
 
-        entry.fallbackEditButton?.remove();
-        entry.fallbackEditButton = undefined;
-        entry.renderer.destroy();
+        entry.surface.destroy();
         widget.querySelector(`:scope > .${HOST_CLASS}`)?.remove();
       }
 
@@ -319,24 +296,45 @@ export function createLivePreviewExtension(plugin: LivePreviewHost) {
             continue;
           }
 
-          const contentStart = doc.line(openLine).to;
-          const contentEnd = doc.line(n).from;
-          const offsetInBlock =
-            offset >= doc.line(openLine).from - 1 && offset <= doc.line(n).to + 1;
+          const open = doc.line(openLine);
+          const close = doc.line(n);
+          const contentStart = Math.min(open.to + 1, close.from);
+          const contentEnd = close.from;
+          const offsetInBlock = offset >= open.from - 1 && offset <= close.to + 1;
 
           if (!offsetInBlock) {
             return null;
           }
 
+          const rawSource = doc.sliceString(contentStart, contentEnd);
           return {
-            text: doc.sliceString(contentStart, contentEnd).replace(/\n$/, ""),
-            from: doc.line(openLine).from,
-            to: doc.line(n).to
+            text: rawSource.replace(/\r?\n$/, ""),
+            blockFrom: open.from,
+            blockTo: close.to,
+            sourceFrom: contentStart,
+            sourceTo: contentEnd
           };
         }
 
         return null;
       }
+
+      private getSourcePath(): string {
+        return this.view.state.field(editorInfoField, false)?.file?.path ?? "";
+      }
     }
   );
+}
+
+function createBlockLocation(
+  filePath: string,
+  source: MermaidSource
+): MermaidBlockLocation {
+  return {
+    filePath,
+    blockFrom: source.blockFrom,
+    blockTo: source.blockTo,
+    sourceFrom: source.sourceFrom,
+    sourceTo: source.sourceTo
+  };
 }

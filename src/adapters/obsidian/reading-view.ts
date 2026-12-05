@@ -1,0 +1,139 @@
+import {
+  MarkdownPostProcessorContext,
+  MarkdownRenderChild,
+  MarkdownSectionInformation
+} from "obsidian";
+import type { LanguageSetting } from "../../core/i18n";
+import type { DiagramColorTheme } from "../../core/renderer";
+import type { HostActions, MermaidBlockLocation } from "../../types/host";
+import { createDiagramBaseName } from "./diagram-file-name";
+import { ObsidianDiagramSurface } from "./diagram-surface";
+
+export interface ReadingDiagramBlock {
+  refresh(): Promise<void>;
+  destroy(): void;
+}
+
+export interface ReadingViewHost {
+  isOfficialRendererEnabled(): boolean;
+  getMermaidLanguage(): LanguageSetting;
+  getDiagramColorTheme(): DiagramColorTheme;
+  getHostActions(): HostActions;
+  registerReadingBlock(block: ReadingDiagramBlock): void;
+  unregisterReadingBlock(block: ReadingDiagramBlock): void;
+}
+
+/**
+ * Replaces standard fenced Mermaid code blocks with the shared interactive
+ * surface. The source remains the only persisted representation of the graph.
+ */
+export function renderMermaidReadingBlocks(
+  root: HTMLElement,
+  context: MarkdownPostProcessorContext,
+  host: ReadingViewHost
+): void {
+  if (!host.isOfficialRendererEnabled()) {
+    return;
+  }
+
+  const codeBlocks = Array.from(
+    root.querySelectorAll<HTMLElement>("code.language-mermaid")
+  );
+
+  for (const codeBlock of codeBlocks) {
+    const parent = codeBlock.parentElement;
+    if (!parent) {
+      continue;
+    }
+
+    const source = codeBlock.textContent ?? "";
+    const section = context.getSectionInfo(codeBlock);
+    const blockLocation = createReadingBlockLocation(
+      context.sourcePath,
+      source,
+      section
+    );
+    const container = createDiv({ cls: "mermaid-box-reading-host" });
+    parent.replaceWith(container);
+    context.addChild(
+      new MermaidBoxReadingBlock(
+        container,
+        source,
+        host,
+        blockLocation,
+        createDiagramBaseName(context.sourcePath)
+      )
+    );
+  }
+}
+
+class MermaidBoxReadingBlock
+  extends MarkdownRenderChild
+  implements ReadingDiagramBlock
+{
+  private readonly surface: ObsidianDiagramSurface;
+  private readonly host: ReadingViewHost;
+  private destroyed = false;
+
+  constructor(
+    containerEl: HTMLElement,
+    source: string,
+    host: ReadingViewHost,
+    blockLocation: MermaidBlockLocation | null,
+    exportBaseName: string
+  ) {
+    super(containerEl);
+    this.host = host;
+    this.surface = new ObsidianDiagramSurface(containerEl, {
+      source,
+      exportBaseName,
+      host: host.getHostActions(),
+      getLanguage: () => this.host.getMermaidLanguage(),
+      getColorTheme: () => this.host.getDiagramColorTheme(),
+      getBlockLocation: () => blockLocation
+    });
+  }
+
+  onload(): void {
+    this.host.registerReadingBlock(this);
+    void this.surface.refresh();
+  }
+
+  onunload(): void {
+    this.destroy();
+  }
+
+  refresh(): Promise<void> {
+    return this.surface.refresh();
+  }
+
+  destroy(): void {
+    if (this.destroyed) {
+      return;
+    }
+
+    this.destroyed = true;
+    this.host.unregisterReadingBlock(this);
+    this.surface.destroy();
+  }
+}
+
+function createReadingBlockLocation(
+  filePath: string,
+  source: string,
+  section: MarkdownSectionInformation | null
+): MermaidBlockLocation | null {
+  if (!section) {
+    return null;
+  }
+
+  return {
+    filePath,
+    blockFrom: 0,
+    blockTo: 0,
+    sourceFrom: 0,
+    sourceTo: source.length,
+    lineStart: section.lineStart,
+    lineEnd: section.lineEnd
+  };
+}

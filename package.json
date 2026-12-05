@@ -1,12 +1,15 @@
 {
   "name": "mermaid-box",
-  "version": "0.1.0",
-  "description": "A starter Obsidian plugin for working with Mermaid diagrams.",
+  "version": "0.2.0",
+  "description": "Interactive Mermaid viewing, source editing, and SVG/PNG export for Obsidian.",
   "main": "main.js",
   "scripts": {
     "dev": "node esbuild.config.mjs",
     "build": "tsc --noEmit --skipLibCheck && node esbuild.config.mjs production",
     "test:mermaid": "node scripts/validate-mermaid-tests.mjs",
+    "test:visual-editor": "node scripts/validate-visual-editor-baseline.mjs",
+    "test:core": "node scripts/run-core-tests.mjs",
+    "dev:harness": "node scripts/dev-harness.mjs",
     "version": "node version-bump.mjs && git add manifest.json versions.json"
   },
   "keywords": [
