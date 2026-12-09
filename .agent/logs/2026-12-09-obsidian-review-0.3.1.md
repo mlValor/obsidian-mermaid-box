@@ -55,7 +55,14 @@ git diff --check
 - Core：PASS
 - Mermaid：58/58 valid，4/4 expected-invalid PASS
 - Visual editor：15 fixtures，3 variants，3 generated sizes PASS
-- Release：待版本提交和 Release 创建后复核
+- Release：PASS，`0.3.1` 已发布，标题 `Mermaid Box 0.3.1`，资产为
+  `main.js`、`manifest.json`、`styles.css`
+- 资产 SHA-256：
+  - `main.js`：`74990807a35af7d89a2d419ee549905bc0acfed420b150cda1462dac2d50fe77`
+  - `manifest.json`：`268dfde05e15f50e76469c19b4d446512f578775f581a2e203064b5dd066ffb7`
+  - `styles.css`：`b281df3107c976eeadd6163b493d71d8df89f2e8e75325a9037e262f2ba42433`
+- GitHub artifact attestation：`main.js` 和 `styles.css` 均查询到 1 条有效证明
+- Review gate：PASS
 - 未验证项：Obsidian 官方审核复跑、真实 Obsidian 手动矩阵、Obsidian Sync
 
 ## 已知 warning
@@ -68,8 +75,9 @@ git diff --check
 
 ## 遗留问题
 
-- 新 Release 需要在 GitHub 上确认标题为 `Mermaid Box 0.3.1`。
-- `0.3.0` 旧 Release 标题需要改为 `Mermaid Box 0.3.0`。
+- `0.3.1` Release 标题和资产已确认。
+- `0.3.0` Release 已重建为正确 tag，标题为 `Mermaid Box 0.3.0`；迁移产生的
+  untagged Release/标签已删除。
 
 ## 回滚说明
 

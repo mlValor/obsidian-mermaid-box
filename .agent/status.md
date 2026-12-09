@@ -4,15 +4,15 @@
 
 - 最新稳定版本：`0.3.1`（Obsidian 审核修复 patch）
 - Git 对象格式：`sha1`（2026-12-09 从 SHA-256 迁移）
-- `0.3.1` 标签提交：待创建
-- `0.3.1` Release：待创建
+- `0.3.1` 标签提交：`4ea7ee0`
+- `0.3.1` Release：https://github.com/mlValor/obsidian-mermaid-box/releases/tag/0.3.1
 - 上一个稳定版本：`0.3.0`，提交 `19dcd31`
 - `0.3.0` Release：https://github.com/mlValor/obsidian-mermaid-box/releases/tag/0.3.0
 - 历史稳定版本：`0.2.0`，提交 `817c26e`
 - 历史稳定版本：`0.1.0`，提交 `44073ff`，标签不可移动
 - 旧 SHA-256 仓库归档：`mlValor/obsidian-mermaid-box-sha256-archive`
 - 当前分支：`main`
-- 当前状态：`0.3.1` 审核修复构建完成，等待提交和 Release
+- 当前状态：`0.3.1` 已发布；等待 Obsidian 社区目录审核复跑
 
 ## 0.3.1 审核修复
 
@@ -170,6 +170,25 @@ npm run test:visual-editor    15 fixtures, 3 variants, 3 generated sizes PASS
 npm run test:release          PASS
 git diff --check              PASS（仅既有 CRLF 警告）
 ```
+
+### 0.3.1 审核修复
+
+```text
+npm run build                 PASS（main.js 5,847,130 bytes）
+npm run test:core             PASS
+npm run test:mermaid          58/58 valid, 4/4 expected-invalid PASS
+npm run test:visual-editor    15 fixtures, 3 variants, 3 generated sizes PASS
+npm run test:release          PASS
+npm run test:review           PASS
+git diff --check              PASS
+```
+
+- GitHub Actions CI 和 Release workflow：PASS。
+- `0.3.1` Release 标题为 `Mermaid Box 0.3.1`，资产完整；`main.js` 和
+  `styles.css` 的 artifact attestation 均可查询到。
+- `0.3.0` Release 已重建为正确 tag，`untagged` 迁移残留已删除。
+- `main.js` 仍约 5.58 MB，Obsidian Sync 5 MB warning 未消除；这是官方 Mermaid
+  12.4 全量渲染器的已知取舍。
 
 - 浏览器 harness 实测全部 53 个官方 Mermaid 12.4 metadata shape，诊断结果为
   `mapped (53 nodes, 0 edges)`；同时实测 `style` 和 `linkStyle` 的颜色/线宽写入
