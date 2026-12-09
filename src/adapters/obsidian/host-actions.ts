@@ -69,10 +69,11 @@ export class ObsidianHostActions implements HostActions {
           ? new Blob([file.data], { type: file.mimeType })
           : file.data;
       const url = URL.createObjectURL(blob);
-      const anchor = document.createElement("a");
+      const anchor = document.body.createEl("a", {
+        cls: "mermaid-box-download-anchor"
+      });
       anchor.href = url;
       anchor.download = file.fileName;
-      anchor.style.display = "none";
       document.body.appendChild(anchor);
       anchor.click();
       anchor.remove();

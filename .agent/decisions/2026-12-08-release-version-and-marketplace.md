@@ -2,7 +2,8 @@
 
 ## 状态
 
-Accepted
+Superseded by `0004-obsidian-review-gate-and-patch-release.md` for Release title
+and review-blocking patch releases.
 
 ## 背景
 

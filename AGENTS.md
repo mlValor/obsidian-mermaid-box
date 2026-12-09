@@ -154,8 +154,8 @@ git config user.email "37582945+mlValor@users.noreply.github.com"
 1. 功能分支默认使用 `codex/` 前缀。
 2. 用户未明确授权时，不强制推送、不重写远程历史、不删除远程分支或标签。
 3. 产品里程碑对外使用两段式 `x.y`，例如 `0.3`、`0.4`。
-4. Obsidian 要求 manifest、Git tag 和 GitHub Release tag 使用 `x.y.z` 且完全一致；里程碑使用 `x.y.0`，Release 标题可使用 `x.y`。
-5. 普通小修复默认进入 `main`，不单独创建 patch Release 或 tag，积累后发布下一个 `x.(y+1).0`。仅紧急兼容或安全修复可例外使用 `x.y.z`。
+4. Obsidian 要求 manifest、Git tag 和 GitHub Release tag 使用 `x.y.z` 且完全一致；Release 标题必须包含完整版本号，例如 `Mermaid Box 0.3.1`，禁止只写 `Mermaid Box 0.3`。
+5. 普通小修复默认进入 `main`，不单独创建 patch Release 或 tag，积累后发布下一个 `x.(y+1).0`。Obsidian 审核阻断、紧急兼容或安全修复可例外使用 `x.y.z`。
 6. 已发布标签不可移动。版本变化遵循语义化版本。
 7. 版本发布使用仓库现有 `npm version` 流程，确保 `package.json`、`manifest.json` 和 `versions.json` 一致，并运行 `npm run test:release`。
 8. GitHub Release 至少包含 `main.js`、`manifest.json`、`styles.css`。
@@ -194,3 +194,41 @@ git config user.email "37582945+mlValor@users.noreply.github.com"
 - 禁止用 `any`、忽略 TS 错误或关闭严格检查来“解决”类型问题。
 - 禁止未经授权强制推送或移动已发布标签。
 - 禁止把猜测写成已验证事实。
+
+## 13. Obsidian Community Review 强制门槛
+
+社区审核中的 Error 必须在发布前清零。Warning / Recommendation 若不能消除，
+必须在实现日志和 Release 说明中记录原因、影响和验证方式，不得静默忽略。
+
+### 13.1 Release 与构建
+
+- Release 标题必须包含 manifest 的完整版本号，例如 `Mermaid Box 0.3.1`；禁止写 `Mermaid Box 0.3`。
+- Release workflow 必须直接使用 tag 生成标题，禁止截断 `x.y.0`。
+- Release 必须包含 `main.js`、`manifest.json`、`styles.css`，且 `main.js` 必须能从仓库源码可复现。
+- 生产构建必须启用 minify。当前官方 Mermaid 12.4 全量渲染器使 `main.js` 约 5.5 MB，超过 Obsidian Sync 5 MB 警告阈值；新增依赖或升级 Mermaid 时必须重新测量并记录，不得通过删除官方图型支持来规避。
+- 禁止新增 `builtin-modules`；构建配置使用 `node:module` 的 `builtinModules`。
+
+### 13.2 Source / UI
+
+- 设置标题必须使用 `new Setting(containerEl).setName(...).setHeading()`，禁止直接创建 `h2`。
+- 禁止静态样式赋值，例如 `element.style.display = "none"`；使用 CSS 类、`setCssStyles`、`setCssProps` 或 CSS 自定义属性。
+- `adapters/obsidian/` 优先使用 `createEl`；`src/ui/` 为保持 Obsidian-free 和 jsdom 可测试性，允许使用 `document.createElement`，但必须在实现日志记录该例外。
+- 禁止用 `eval` / `new Function` 处理用户内容。Mermaid 依赖内部的动态执行属于已知第三方风险，`securityLevel` 必须保持 `"strict"`。
+- 剪贴板只允许用户显式触发写入，禁止后台读取，禁止 `document.execCommand` 回退。
+- 跨窗口类型检查优先 `.instanceOf()`；帧调度使用 `window.requestAnimationFrame()`。
+- Obsidian 1.13+ 的设置搜索应逐步迁移 `getSettingDefinitions()`；当前 `display()` 的 warning 必须记录为已知项。
+- 禁止新增 `no-unsafe-*` 警告；未知数据在边界收窄为明确类型。
+
+### 13.3 CSS
+
+- 禁止 `!important`；通过提高选择器特异性或 CSS 变量覆盖。
+- 禁止 `clip-path`；使用 SVG 或普通 CSS 图形实现。
+- 禁止 `ui-monospace`、`SFMono-Regular` 等 extended-system-fonts；使用 `var(--font-monospace)`。
+- 禁止保留无引用的死样式和空规则；删除不再使用的样式块。
+
+### 13.4 发布前检查
+
+- 对照最新 Obsidian 审核输出逐项记录 Error、Warning 和 Recommendation。
+- Error 必须为 0。
+- `main.js` 体积、剪贴板、Mermaid 动态执行等无法消除的 warning 必须写入 `.agent/logs/` 和 Release notes。
+- 至少运行 `npm run build`、`npm run test:core`、`npm run test:mermaid`、`npm run test:visual-editor`、`npm run test:release`、`npm run test:review`、`git diff --check`。

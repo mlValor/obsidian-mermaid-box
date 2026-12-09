@@ -552,7 +552,7 @@ export class DiagramViewer {
 
   private bindAction(element: HTMLElement, action: () => void): void {
     const handler = (): void => {
-      if (element instanceof HTMLButtonElement && element.disabled) {
+      if (element.tagName === "BUTTON" && (element as HTMLButtonElement).disabled) {
         return;
       }
       action();
@@ -704,7 +704,7 @@ export class DiagramViewer {
       return;
     }
 
-    this.animationFrame = requestAnimationFrame(() => {
+    this.animationFrame = window.requestAnimationFrame(() => {
       this.animationFrame = null;
       this.updateLayout(false);
     });
@@ -949,10 +949,7 @@ function readSvgContentSize(
       values[2] > 0 &&
       values[3] > 0
     ) {
-      svg.style.maxWidth = "none";
-      svg.style.width = `${values[2]}px`;
-      svg.style.height = `${values[3]}px`;
-      svg.style.margin = "0";
+      setIntrinsicSvgSize(svg, values[2], values[3]);
       return { width: values[2], height: values[3] };
     }
   }
@@ -960,23 +957,27 @@ function readSvgContentSize(
   const width = readPixelDimension(svg.getAttribute("width"));
   const height = readPixelDimension(svg.getAttribute("height"));
   if (width !== null && height !== null) {
-    svg.style.maxWidth = "none";
-    svg.style.width = `${width}px`;
-    svg.style.height = `${height}px`;
-    svg.style.margin = "0";
+    setIntrinsicSvgSize(svg, width, height);
     return { width, height };
   }
 
   const rect = svg.getBoundingClientRect();
   if (rect.width > 0 && rect.height > 0) {
-    svg.style.maxWidth = "none";
-    svg.style.width = `${rect.width}px`;
-    svg.style.height = `${rect.height}px`;
-    svg.style.margin = "0";
+    setIntrinsicSvgSize(svg, rect.width, rect.height);
     return { width: rect.width, height: rect.height };
   }
 
   return null;
+}
+
+function setIntrinsicSvgSize(
+  svg: SVGSVGElement,
+  width: number,
+  height: number
+): void {
+  svg.classList.add("mermaid-box-svg-intrinsic");
+  svg.setAttribute("width", String(width));
+  svg.setAttribute("height", String(height));
 }
 
 function readPixelDimension(value: string | null): number | null {

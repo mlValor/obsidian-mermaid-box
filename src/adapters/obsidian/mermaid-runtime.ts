@@ -179,12 +179,10 @@ function readCssColor(
     return resolvedFallback;
   }
 
-  const probe = document.createElement("span");
-  probe.style.position = "fixed";
-  probe.style.visibility = "hidden";
-  probe.style.pointerEvents = "none";
+  const probe = document.body.createEl("span", {
+    cls: "mermaid-box-color-probe"
+  });
   probe.style.color = `var(${variable})`;
-  document.body.appendChild(probe);
   const resolved = getComputedStyle(probe).color;
   probe.remove();
   return normalizeColor(resolved, resolvedFallback);
@@ -196,7 +194,7 @@ function normalizeColor(value: string, fallback: string): string {
     return fallback;
   }
 
-  const canvas = document.createElement("canvas");
+  const canvas = createEl("canvas");
   const context = canvas.getContext("2d");
   if (!context) {
     return trimmed;
@@ -217,7 +215,7 @@ function normalizeColor(value: string, fallback: string): string {
   }
 
   return `#${[rgb[1], rgb[2], rgb[3]]
-    .map((channel) => Number(channel).toString(16).padStart(2, "0"))
+    .map((channel) => Number.parseInt(channel, 10).toString(16).padStart(2, "0"))
     .join("")}`;
 }
 

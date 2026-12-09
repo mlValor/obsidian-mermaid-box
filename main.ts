@@ -415,7 +415,7 @@ class MermaidBoxSettingTab extends PluginSettingTab {
     const enabled = this.plugin.settings.useOfficialRenderer;
 
     containerEl.empty();
-    containerEl.createEl("h2", { text: text.settingsHeading });
+    new Setting(containerEl).setName(text.settingsHeading).setHeading();
     containerEl.createEl("p", {
       cls: `mermaid-box-status ${enabled ? "is-enabled" : "is-disabled"}`,
       text: enabled

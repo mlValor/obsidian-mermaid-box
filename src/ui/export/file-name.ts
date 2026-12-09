@@ -1,14 +1,21 @@
-const INVALID_FILE_NAME_CHARACTERS = /[<>:"/\\|?*\u0000-\u001f]/g;
+const INVALID_FILE_NAME_CHARACTER = /[<>:"/\\|?*]/;
 const WINDOWS_RESERVED_NAME = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/i;
 const MAX_BASE_NAME_LENGTH = 80;
+
+function replaceUnsafeFileNameCharacters(value: string): string {
+  return Array.from(value, (character) =>
+    INVALID_FILE_NAME_CHARACTER.test(character) ||
+    character.charCodeAt(0) < 0x20
+      ? "-"
+      : character
+  ).join("");
+}
 
 export function sanitizeExportBaseName(
   input: string,
   fallback = "mermaid-diagram"
 ): string {
-  const normalized = input
-    .normalize("NFKC")
-    .replace(INVALID_FILE_NAME_CHARACTERS, "-")
+  const normalized = replaceUnsafeFileNameCharacters(input.normalize("NFKC"))
     .replace(/\s+/g, " ")
     .trim()
     .replace(/[. ]+$/g, "");
@@ -23,7 +30,7 @@ export function createExportFileName(
   suffix = ""
 ): string {
   const safeBaseName = sanitizeExportBaseName(baseName);
-  const safeSuffix = suffix.replace(INVALID_FILE_NAME_CHARACTERS, "-").trim();
+  const safeSuffix = replaceUnsafeFileNameCharacters(suffix).trim();
   const safeExtension =
     extension.replace(/^\./, "").replace(/[^a-z0-9]/gi, "").toLowerCase() ||
     "txt";

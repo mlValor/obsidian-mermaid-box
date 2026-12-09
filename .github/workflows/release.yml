@@ -26,6 +26,7 @@ jobs:
       - run: npm run test:core
       - run: npm run test:mermaid
       - run: npm run test:visual-editor
+      - run: npm run test:review
       - name: Verify release version
         env:
           RELEASE_TAG: ${{ github.ref_name }}
@@ -42,13 +43,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ github.ref_name }}
         run: |
-          if [[ "$RELEASE_TAG" =~ ^([0-9]+\.[0-9]+)\.0$ ]]; then
-            DISPLAY_VERSION="${BASH_REMATCH[1]}"
-          else
-            DISPLAY_VERSION="$RELEASE_TAG"
-          fi
           gh release create "$RELEASE_TAG" \
-            --title "Mermaid Box $DISPLAY_VERSION" \
+            --title "Mermaid Box $RELEASE_TAG" \
             --draft \
             --generate-notes \
             main.js manifest.json styles.css

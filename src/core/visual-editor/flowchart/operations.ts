@@ -1477,8 +1477,8 @@ function mergeStyleProperties(
   patch: Readonly<Record<string, string>>
 ): Record<string, string> {
   const properties: Record<string, string> = { ...existing };
-  for (const [key, value] of Object.entries(patch)) {
-    const trimmed = value.trim();
+  for (const key of Object.keys(patch)) {
+    const trimmed = patch[key].trim();
     if (trimmed) {
       properties[key] = trimmed;
     } else {
@@ -1491,18 +1491,18 @@ function mergeStyleProperties(
 function formatStyleProperties(
   properties: Readonly<Record<string, string>>
 ): string {
-  return Object.entries(properties)
-    .map(([key, value]) => `${key}:${value}`)
+  return Object.keys(properties)
+    .map((key) => `${key}:${properties[key]}`)
     .join(",");
 }
 
 function isSafeStylePatch(
   patch: Readonly<Record<string, string>>
 ): boolean {
-  return Object.entries(patch).every(
-    ([key, value]) =>
+  return Object.keys(patch).every(
+    (key) =>
       /^[A-Za-z-]+$/.test(key) &&
-      !/[\r\n{}]/.test(value)
+      !/[\r\n{}]/.test(patch[key])
   );
 }
 
@@ -1649,7 +1649,7 @@ function detectEol(source: string): string {
 }
 
 function isSafeLabel(label: string): boolean {
-  return !/[\r\n\u0000]/.test(label);
+  return !/[\r\n]/.test(label) && !label.includes("\u0000");
 }
 
 function quoteLabel(label: string): string {

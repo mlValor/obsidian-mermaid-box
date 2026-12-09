@@ -35,24 +35,24 @@
   margin: 0 auto;
 }
 
-.cm-embed-block.mermaid-box-live-guard {
+body .cm-embed-block.mermaid-box-live-guard {
   position: relative;
-  padding: 0 !important;
-  background: transparent !important;
-  border: 0 !important;
-  box-shadow: none !important;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
 }
 
-.cm-embed-block.mermaid-box-live-guard > :is(.mermaid, .mermaid-wrapper) {
-  display: none !important;
+body .cm-embed-block.mermaid-box-live-guard > :is(.mermaid, .mermaid-wrapper) {
+  display: none;
 }
 
-.cm-embed-block.mermaid-box-live-guard > .embed-actions {
-  display: none !important;
+body .cm-embed-block.mermaid-box-live-guard > .embed-actions {
+  display: none;
 }
 
-.mermaid-box-live-hidden {
-  display: none !important;
+.mermaid-box-live-hidden.mermaid-box-live-hidden {
+  display: none;
 }
 
 .mermaid-box-error {
@@ -106,9 +106,24 @@
   height: 1px;
   padding: 0;
   overflow: hidden;
-  clip-path: inset(50%);
+  clip: rect(0, 0, 0, 0);
   white-space: nowrap;
   border: 0;
+}
+
+.mermaid-box-download-anchor {
+  display: none;
+}
+
+.mermaid-box-color-probe {
+  position: fixed;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.mermaid-box-svg-intrinsic {
+  max-width: none;
+  margin: 0;
 }
 
 .mermaid-box-status {
@@ -182,24 +197,24 @@
   height: auto;
 }
 
-.modal.mermaid-box-visual-mode-modal {
+.modal.mermaid-box-visual-mode-modal.mermaid-box-visual-mode-modal {
   display: flex;
   flex-direction: column;
   width: min(94vw, 1600px);
   max-width: min(94vw, 1600px);
   height: 92vh;
   max-height: 92vh;
-  overflow: hidden !important;
+  overflow: hidden;
 }
 
-.mermaid-box-visual-mode-modal .mermaid-box-visual-mode-modal-content {
+.mermaid-box-visual-mode-modal .mermaid-box-visual-mode-modal-content.mermaid-box-visual-mode-modal-content {
   box-sizing: border-box;
   display: flex;
   flex: 1 1 auto;
   width: 100%;
   min-height: 0;
   padding: 0.75rem;
-  overflow: hidden !important;
+  overflow: hidden;
 }
 
 .mermaid-box-visual-mode-modal .modal-title {
@@ -353,10 +368,10 @@
   shape-rendering: geometricPrecision;
 }
 
-.mermaid-box-rendered.is-message {
+.mermaid-box-rendered.is-message.is-message {
   position: static;
-  width: auto !important;
-  height: auto !important;
+  width: auto;
+  height: auto;
   padding: 1rem;
   overflow: visible;
   text-align: left;
@@ -471,7 +486,7 @@
 
 .mermaid-box-viewer-toolbar-button--text {
   padding-inline: 0.55rem;
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-family: var(--font-monospace, monospace);
   letter-spacing: -0.03em;
 }
 
@@ -1116,12 +1131,6 @@
 .mermaid-box-visual-editor-shape-glyph--diam,
 .mermaid-box-visual-editor-shape-glyph--hex {
   width: 1.15rem;
-  clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%);
-}
-
-.mermaid-box-visual-editor-shape-glyph--hexagon,
-.mermaid-box-visual-editor-shape-glyph--hex {
-  clip-path: polygon(20% 0, 80% 0, 100% 50%, 80% 100%, 20% 100%, 0 50%);
 }
 
 .mermaid-box-visual-editor-shape-glyph--parallelogram-right,
@@ -1140,21 +1149,6 @@
 .mermaid-box-visual-editor-shape-glyph--trapezoid-inverted,
 .mermaid-box-visual-editor-shape-glyph--trap-b,
 .mermaid-box-visual-editor-shape-glyph--trap-t {
-  clip-path: polygon(18% 0, 82% 0, 100% 100%, 0 100%);
-}
-
-.mermaid-box-visual-editor-shape-glyph--trapezoid-inverted,
-.mermaid-box-visual-editor-shape-glyph--trap-t {
-  clip-path: polygon(0 0, 100% 0, 82% 100%, 18% 100%);
-}
-
-.mermaid-box-visual-editor-shape-glyph--folder {
-  clip-path: polygon(0 18%, 42% 18%, 50% 0, 100% 0, 100% 100%, 0 100%);
-}
-
-.mermaid-box-visual-editor-shape-glyph--datastore,
-.mermaid-box-visual-editor-shape-glyph--bucket {
-  clip-path: polygon(0 10%, 100% 10%, 88% 100%, 12% 100%);
 }
 
 .mermaid-box-visual-editor-shape-glyph--console,
@@ -1183,23 +1177,6 @@
   border-radius: 45% 45% 30% 30%;
 }
 
-.mermaid-box-visual-editor-shape-glyph--bang {
-  clip-path: polygon(
-    50% 0,
-    61% 34%,
-    98% 18%,
-    70% 50%,
-    100% 66%,
-    62% 64%,
-    58% 100%,
-    42% 68%,
-    8% 88%,
-    32% 54%,
-    0 36%,
-    38% 38%
-  );
-}
-
 .mermaid-box-visual-editor-shape-glyph--cloud {
   border-radius: 45% 55% 42% 58% / 58% 42% 58% 42%;
 }
@@ -1225,10 +1202,6 @@
 
 .mermaid-box-visual-editor-shape-glyph--text::after {
   bottom: 0.3rem;
-}
-
-.mermaid-box-visual-editor-shape-glyph--notch-rect {
-  clip-path: polygon(0 0, 82% 0, 100% 28%, 100% 100%, 0 100%);
 }
 
 .mermaid-box-visual-editor-shape-glyph--lin-rect::after,
@@ -1288,10 +1261,6 @@
   background: currentColor;
 }
 
-.mermaid-box-visual-editor-shape-glyph--hourglass {
-  clip-path: polygon(0 0, 100% 0, 58% 50%, 100% 100%, 0 100%, 42% 50%);
-}
-
 .mermaid-box-visual-editor-shape-glyph--brace,
 .mermaid-box-visual-editor-shape-glyph--brace-r,
 .mermaid-box-visual-editor-shape-glyph--braces {
@@ -1317,10 +1286,6 @@
   font-size: 0.95rem;
 }
 
-.mermaid-box-visual-editor-shape-glyph--bolt {
-  clip-path: polygon(52% 0, 24% 45%, 52% 45%, 34% 100%, 82% 38%, 56% 38%);
-}
-
 .mermaid-box-visual-editor-shape-glyph--doc,
 .mermaid-box-visual-editor-shape-glyph--lin-doc,
 .mermaid-box-visual-editor-shape-glyph--docs {
@@ -1343,41 +1308,11 @@
 .mermaid-box-visual-editor-shape-glyph--tri,
 .mermaid-box-visual-editor-shape-glyph--flip-tri {
   width: 1.15rem;
-  clip-path: polygon(50% 0, 100% 100%, 0 100%);
-}
-
-.mermaid-box-visual-editor-shape-glyph--flip-tri {
-  clip-path: polygon(0 0, 100% 0, 50% 100%);
-}
-
-.mermaid-box-visual-editor-shape-glyph--notch-pent {
-  clip-path: polygon(18% 0, 82% 0, 100% 55%, 72% 100%, 28% 100%, 0 55%);
-}
-
-.mermaid-box-visual-editor-shape-glyph--sl-rect {
-  clip-path: polygon(18% 0, 100% 0, 82% 100%, 0 100%);
 }
 
 .mermaid-box-visual-editor-shape-glyph--st-rect {
   box-shadow: 0.18rem -0.18rem 0 -1px var(--background-primary, #fff),
     0.18rem -0.18rem 0 0 currentColor;
-}
-
-.mermaid-box-visual-editor-shape-glyph--bow-rect {
-  clip-path: polygon(0 0, 32% 0, 50% 28%, 68% 0, 100% 0, 100% 100%, 68% 100%, 50% 72%, 32% 100%, 0 100%);
-}
-
-.mermaid-box-visual-editor-shape-glyph--tag-doc,
-.mermaid-box-visual-editor-shape-glyph--tag-rect {
-  clip-path: polygon(0 0, 78% 0, 100% 22%, 100% 100%, 0 100%);
-}
-
-.mermaid-box-visual-editor-shape-glyph--flag {
-  clip-path: polygon(0 0, 100% 0, 82% 28%, 100% 56%, 82% 84%, 100% 100%, 0 100%);
-}
-
-.mermaid-box-visual-editor-shape-glyph--odd {
-  clip-path: polygon(0 0, 82% 0, 100% 28%, 100% 100%, 18% 100%, 0 72%);
 }
 
 .mermaid-box-visual-editor-shape-glyph--group {
@@ -1465,7 +1400,7 @@
   background: var(--background-primary, #ffffff);
   border: 1px solid var(--background-modifier-border, #cbd5e1);
   border-radius: var(--radius-s, 5px);
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-family: var(--font-monospace, monospace);
   font-size: 0.78rem;
 }
 
@@ -1562,7 +1497,7 @@
   margin: 0;
   overflow: auto;
   white-space: pre-wrap;
-  font: 0.75rem/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font: 0.75rem/1.45 var(--font-monospace, monospace);
 }
 
 .mermaid-box-visual-editor-source-line {
@@ -1816,15 +1751,16 @@
   opacity: 0.92;
 }
 
-body.mermaid-box-membership-dragging,
-body.mermaid-box-membership-dragging * {
-  cursor: grabbing !important;
+body.mermaid-box-membership-dragging.mermaid-box-membership-dragging * {
+  cursor: grabbing;
 }
 
 .mermaid-box-visual-editor-connection-preview {
   position: absolute;
   z-index: 4;
+  width: 0;
   height: 2px;
+  opacity: 0;
   transform-origin: 0 50%;
   background: var(--interactive-accent, #635bff);
   pointer-events: none;

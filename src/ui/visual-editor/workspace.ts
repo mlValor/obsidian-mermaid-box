@@ -2434,8 +2434,6 @@ export class VisualEditorWorkspace {
     line.dataset.mermaidBoxBlockGesture = "true";
     line.style.left = `${point.x}px`;
     line.style.top = `${point.y}px`;
-    line.style.width = "0px";
-    line.style.opacity = "0";
     overlay.append(line);
     this.connection = {
       pointerId: event.pointerId,
@@ -2765,11 +2763,11 @@ export class VisualEditorWorkspace {
     return backdrop;
   }
 
-  private async scheduleOverlayRefresh(): Promise<void> {
+  private scheduleOverlayRefresh(): void {
     if (this.disposed || this.mode !== "edit" || this.frame !== null) {
       return;
     }
-    this.frame = requestAnimationFrame(() => {
+    this.frame = window.requestAnimationFrame(() => {
       this.frame = null;
       if (!this.disposed && this.mode === "edit") {
         this.refreshEntityMap();
@@ -3226,8 +3224,8 @@ function createShapeGlyph(
     attributes: Readonly<Record<string, string>>
   ): SVGElement => {
     const element = document.createElementNS(namespace, tag);
-    for (const [name, value] of Object.entries(attributes)) {
-      element.setAttribute(name, value);
+    for (const name of Object.keys(attributes)) {
+      element.setAttribute(name, attributes[name]);
     }
     if (!("fill" in attributes)) {
       element.setAttribute("fill", "none");

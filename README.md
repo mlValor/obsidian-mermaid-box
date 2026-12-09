@@ -1,11 +1,13 @@
 # Mermaid Box
 
+[English](README.md) | [简体中文](README.zh.md)
+
 An interactive Mermaid canvas and source workspace for Obsidian, powered by the
 bundled official Mermaid renderer.
 
 Release history and maintainer instructions are documented in
-[RELEASING.md](RELEASING.md). Product milestones use `x.y`; the matching
-Obsidian manifest and release tag use the platform-required `x.y.0`.
+[RELEASING.md](RELEASING.md). Product milestones use `x.y`; the manifest, Git
+tag, and GitHub Release use the same exact `x.y.z` version.
 
 ## How it works
 
@@ -44,7 +46,7 @@ plugin uses the integrations above instead.
 - Reading view and live preview use the same viewer implementation; live preview
   resolves the current editor through `editorInfoField` so split panes do not
   steal the wrong source file.
-- `0.3.0` exposes Mermaid Box Visual Mode from Reading view and Live Preview. The
+- `0.3.1` exposes Mermaid Box Visual Mode from Reading view and Live Preview. The
   enlarged view uses a fixed-height node-editor canvas with pan/zoom interaction
   enabled and starts with the dot-grid background visible. Compatible flowcharts
   enter structural editing automatically; other Mermaid diagrams remain in the

@@ -366,5 +366,6 @@ function hashString(value: string): string {
     hash ^= value.charCodeAt(index);
     hash = Math.imul(hash, 0x01000193);
   }
-  return (hash >>> 0).toString(16).padStart(8, "0");
+  const unsigned = hash >>> 0;
+  return unsigned.toString(16).padStart(8, "0");
 }

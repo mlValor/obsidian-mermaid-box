@@ -57,8 +57,9 @@ export class VisualModeModal extends Modal {
     this.setTitle(text.visualModeTitle);
     this.bindTitleDrag();
 
-    const contentHost = document.createElement("div");
-    contentHost.className = "mermaid-box-visual-mode";
+    const contentHost = this.contentEl.createEl("div", {
+      cls: "mermaid-box-visual-mode"
+    });
     this.contentEl.replaceChildren(contentHost);
     this.contentHost = contentHost;
 

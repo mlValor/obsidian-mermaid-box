@@ -853,7 +853,7 @@ function findNewForbiddenMetadata(
 function countMetadataMarkers(source: string): number {
   let count = 0;
   for (const pattern of PRIVATE_METADATA_PATTERNS) {
-    count += Array.from(source.matchAll(pattern)).length;
+    count += source.match(pattern)?.length ?? 0;
   }
   return count;
 }

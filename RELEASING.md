@@ -2,19 +2,22 @@
 
 ## Version policy
 
-Mermaid Box uses a two-part product version such as `0.3` or `0.4`.
+Mermaid Box uses a two-part product milestone such as `0.3` or `0.4`. Patch
+releases use the same `x.y.z` surface as the manifest.
 
 Obsidian requires a three-part semantic version in `manifest.json`, and a GitHub
 Release tag must exactly match that manifest version. To satisfy both systems:
 
 | Surface | Format | Example |
 | --- | --- | --- |
-| Product / GitHub Release title | `x.y` | `Mermaid Box 0.3` |
-| Manifest, Git tag, GitHub Release tag | `x.y.0` | `0.3.0` |
+| Product milestone | `x.y` | `0.3` |
+| GitHub Release title | `x.y.z` | `Mermaid Box 0.3.0` |
+| Manifest, Git tag, GitHub Release tag | `x.y.z` | `0.3.0` |
 
 Routine fixes accumulate on `main` and ship in the next `x.(y+1).0` milestone.
-Do not create routine patch releases. An emergency compatibility or security
-fix may exceptionally use `x.y.z`, where `z > 0`.
+Do not create routine patch releases. An Obsidian review blocker, emergency
+compatibility fix, or security fix may exceptionally use `x.y.z`, where `z > 0`.
+The GitHub Release title must always include the complete `x.y.z` version.
 
 Published tags are immutable.
 

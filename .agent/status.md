@@ -2,15 +2,32 @@
 
 ## 发布基线
 
-- 最新稳定版本：`0.3.0`
+- 最新稳定版本：`0.3.1`（Obsidian 审核修复 patch）
 - Git 对象格式：`sha1`（2026-12-09 从 SHA-256 迁移）
-- `0.3.0` 标签提交：`19dcd31`
+- `0.3.1` 标签提交：待创建
+- `0.3.1` Release：待创建
+- 上一个稳定版本：`0.3.0`，提交 `19dcd31`
 - `0.3.0` Release：https://github.com/mlValor/obsidian-mermaid-box/releases/tag/0.3.0
-- 上一个稳定版本：`0.2.0`，提交 `817c26e`
+- 历史稳定版本：`0.2.0`，提交 `817c26e`
 - 历史稳定版本：`0.1.0`，提交 `44073ff`，标签不可移动
 - 旧 SHA-256 仓库归档：`mlValor/obsidian-mermaid-box-sha256-archive`
 - 当前分支：`main`
-- 当前状态：Mermaid Box `0.3` 已发布；等待提交 Obsidian Community Directory
+- 当前状态：`0.3.1` 审核修复构建完成，等待提交和 Release
+
+## 0.3.1 审核修复
+
+- 清除 Obsidian 审核源码 Error：设置页标题改用 `new Setting(...).setHeading()`，
+  移除审核列出的静态样式赋值。
+- Release 标题改为包含完整 manifest 版本号；`0.3.1` Release 使用
+  `Mermaid Box 0.3.1`。
+- 生产构建启用 minify，`main.js` 从约 13 MB 降至约 5.5 MB；仍高于
+  Obsidian Sync 5 MB warning 阈值。
+- 删除 `execCommand` 剪贴板回退，仅保留用户主动触发的
+  `navigator.clipboard.writeText`。
+- 删除无引用的 `clip-path` 样式、空规则、`!important` 和 extended-system-fonts。
+- 替换 `builtin-modules` 为 `node:module` 的 `builtinModules`。
+- 新增 `AGENTS.md` 第 13 节 Obsidian Community Review 强制门槛。
+- README 增加完整简体中文版本，并保留中英文切换入口。
 
 ## 0.3.0 目标
 
