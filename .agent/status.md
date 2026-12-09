@@ -3,10 +3,12 @@
 ## 发布基线
 
 - 最新稳定版本：`0.3.0`
-- `0.3.0` 标签提交：`68372a0`
+- Git 对象格式：`sha1`（2026-12-09 从 SHA-256 迁移）
+- `0.3.0` 标签提交：`19dcd31`
 - `0.3.0` Release：https://github.com/mlValor/obsidian-mermaid-box/releases/tag/0.3.0
-- 上一个稳定版本：`0.2.0`，提交 `94e4701`
-- 历史稳定版本：`0.1.0`，提交 `c686642`，标签不可移动
+- 上一个稳定版本：`0.2.0`，提交 `817c26e`
+- 历史稳定版本：`0.1.0`，提交 `44073ff`，标签不可移动
+- 旧 SHA-256 仓库归档：`mlValor/obsidian-mermaid-box-sha256-archive`
 - 当前分支：`main`
 - 当前状态：Mermaid Box `0.3` 已发布；等待提交 Obsidian Community Directory
 

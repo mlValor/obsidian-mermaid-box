@@ -7,7 +7,7 @@ actual-result column.
 
 ## Test environment
 
-- Plugin baseline: `0.1.0`, source commit `c686642`
+- Plugin baseline: `0.1.0`, source commit `44073ff`
 - Obsidian version:
 - Operating system:
 - Date:

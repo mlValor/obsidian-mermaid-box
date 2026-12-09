@@ -89,8 +89,8 @@ assets from the GitHub Release whose tag matches that manifest version.
 - `.github/workflows/release.yml` runs on a version tag, verifies that the tag
   matches the manifest, creates signed artifact attestations, and opens a draft
   GitHub Release.
-- Both workflows use `actions/checkout@v7` because the repository uses Git's
-  SHA-256 object format. Older checkout actions initialize a SHA-1 repository
-  and fail before fetching source.
+- Both workflows use `actions/checkout@v7`. The repository uses Git's SHA-1
+  object format after the 2026-12-09 migration; `checkout@v7` remains compatible
+  and avoids pinning the release pipeline to an older action.
 - Both workflows use Node 24 because the current Mermaid/undici dependency tree
   requires Node 22 or newer.
