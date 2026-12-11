@@ -45,8 +45,47 @@
   pointer-events: none;
 }
 
+.mermaid-box-live-host.is-reserving {
+  min-height: var(--mermaid-box-live-reserve-height, 320px);
+}
+
+.mermaid-box-live-host.is-reserving > .mermaid-box-viewer {
+  min-height: var(--mermaid-box-live-reserve-height, 320px);
+}
+
 .mermaid-box-live-host > .mermaid-box-viewer {
   margin: 0;
+}
+
+body .cm-embed-block.mermaid-box-live-pending {
+  position: relative;
+}
+
+/*
+ * CodeMirror can mount an embed before Obsidian's native Mermaid output has
+ * replaced the fenced source. While the deferred viewer is being prepared, an
+ * opaque placeholder covers the source so fast scrolling never flashes a code
+ * block. It is absolutely positioned, so the native embed still owns height.
+ */
+.mermaid-box-live-placeholder {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  background: var(--background-primary, #ffffff);
+  border-radius: var(--radius-m, 8px);
+  pointer-events: none;
+}
+
+.mermaid-box-live-placeholder::after {
+  content: "";
+  width: min(12rem, 38%);
+  height: 0.45rem;
+  border-radius: 999px;
+  background: var(--background-modifier-border, #cbd5e1);
+  opacity: 0.55;
 }
 
 
@@ -79,6 +118,28 @@ body .cm-embed-block.mermaid-box-live-guard > .embed-actions {
 
 .mermaid-box-live-hidden.mermaid-box-live-hidden {
   display: none;
+}
+
+/*
+ * CodeMirror can paint fenced source for a few frames before Obsidian replaces
+ * it with the native Mermaid embed. Hiding those source lines (while the cursor
+ * is outside the block) prevents fast scrolling from flashing raw code. The
+ * line height stays reserved, and an embedded viewer explicitly becomes visible
+ * if Obsidian happens to render it inside the decorated line.
+ */
+body .cm-line.mermaid-box-live-source-reserve {
+  visibility: hidden;
+}
+
+body
+  .cm-line.mermaid-box-live-source-reserve
+  :is(
+    .cm-embed-block,
+    .mermaid-box-live-host,
+    .mermaid-box-live-placeholder,
+    .mermaid-box-viewer
+  ) {
+  visibility: visible;
 }
 
 .mermaid-box-error {

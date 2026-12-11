@@ -183,6 +183,19 @@ export function locateMermaidBlockBySource(
   };
 }
 
+export function listMermaidBlocks(
+  documentText: string,
+  filePath: string
+): readonly LocatedMermaidBlock[] {
+  return scanMermaidBlocks(documentText).map((candidate) => ({
+    block: {
+      ...candidate.block,
+      filePath
+    },
+    source: candidate.source
+  }));
+}
+
 function scanMermaidBlocks(documentText: string): readonly LocatedMermaidBlock[] {
   const lines = scanLines(documentText);
   const blocks: LocatedMermaidBlock[] = [];

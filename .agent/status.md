@@ -53,10 +53,25 @@
 - 移除 `viewportChanged` / `docViewUpdate` 的逐帧扫描；仅在文档、DOM 或显式刷新时扫描。
 - DOM 接管改在 microtask 中、绘制前完成；首次渲染期间 host 绝对定位且不可见，
   由 native 输出独占高度，完成后再单帧切换，避免双高度叠加和渲染闪烁。
+- 新增 Live Preview 空闲预热：视口外最近的 Mermaid block 在 `requestIdleCallback`
+  中提前渲染并写入 SVG/尺寸缓存；滚动期间暂停，停止 350ms 后按新窗口重算。
+- 性能采样命令已删除；空闲预热保留。
+- Live Preview 改为高度优先的两阶段接管：扫描时先建立高度占位/源码遮罩，
+  每帧最多创建一个 Viewer，避免快速拖动时同步构造全部 Viewer 造成卡顿或闪烁。
+- Live Preview 工具栏保持常驻形式：Viewer 创建时同步构建工具栏，不再依赖
+  鼠标移动、聚焦或点击出现；高度占位包含工具栏。
+- Live Preview 增加 fenced 源码行装饰：光标不在 Mermaid block 内时隐藏原始
+  代码行并保留行高，避免快速滚动在 Obsidian 生成 embed 前闪出纯代码文本；
+  光标进入 block 或切换到源码模式时保持源码可见。
+- 修复浅色主题下工具栏左右上角的白色露底：工具栏不再单独绘制背景，父容器圆角裁剪。
 - `package.json`、`manifest.json`、`versions.json` 已推进到 `0.3.2`，未创建 tag。
 - 自动验证：`npm run build`、`test:core`、`test:mermaid`、`test:visual-editor`、
   `test:review`、`test:release`、`git diff --check` 通过。
-- 待验证：真实 Obsidian 编辑模式中键滚动、长画布上下往返和滚动帧率。
+- 最新构建已同步到用户指定的
+  `D:\Work\WorkSpace\personal-agents\s116.scientific-space-station\Hotfix\.obsidian\plugins\mermaid-box`，
+  `main.js`、`manifest.json`、`styles.css` 源/目标 SHA-256 一致。
+- 待验证：真实 Obsidian 编辑模式快速拖动无源码闪烁、长画布上下往返、首次
+  悬停创建工具栏和滚动帧率。
 
 ## 0.3.0 目标
 

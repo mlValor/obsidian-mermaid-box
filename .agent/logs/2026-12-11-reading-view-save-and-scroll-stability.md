@@ -102,6 +102,64 @@ git diff --check              PASS
     native 输出。
   - 命中缓存时直接使用预留高度，不再出现 native + host 双高度叠加。
 
+## 2026-12-11 追加：Live Preview 空闲预热
+
+- 新增 `listMermaidBlocks()`，从编辑器文档文本直接列出全部 fenced Mermaid block。
+- 新增 `prewarmMermaidRender()` / `prewarmObsidianMermaidRender()`：在
+  `requestIdleCallback` 中提前渲染视口外的图表，写入同一份 SVG 缓存和内在尺寸缓存。
+- 预热策略：优先当前视口最近的 block，最多 24 个；跳过当前可见 block（由其
+  surface 负责首次渲染）；滚动期间暂停，停止 350ms 后重新计算窗口；文档或主题
+  变化时取消/失效。
+- 工具栏背景改为透明，并由圆角 viewer 父容器提供背景，修复浅色主题下工具栏
+  左右上角的白色露底；toolbar/footer 增加与 viewer 一致的圆角。
+- 新增回归：`listMermaidBlocks` 的源码/偏移顺序，以及 SVG viewBox/width-height
+  内在尺寸读取。
+- 性能采样命令已按用户要求删除；`prewarm` 仍是空闲期行为，不再向用户暴露
+  开发期计时面板。
+
+## 2026-12-11 追加：分批 Viewer、延迟工具栏与代码块遮罩
+
+- 用户反馈快速拖动 Live Preview 时会短暂看到 fenced 源码。根因是滚动后
+  CodeMirror 挂载多个 embed widget，原实现会在一次扫描中同步构造所有
+  `ObsidianDiagramSurface` 和 `DiagramViewer`，在下一帧绘制前抢占了过多主线程时间。
+- 改为两阶段接管：
+  1. `scan()` 只同步建立 host、隐藏/遮盖原生输出并登记待创建 widget；
+  2. 每帧最多创建一个 Viewer，后续 widget 保持高度占位，内容稍后渲染。
+- 高度优先策略：
+  - 命中预热尺寸或原生 SVG 内在尺寸时，立即写入 viewer 高度占位并隐藏原生输出；
+  - 未命中尺寸时保留原生 embed 作为高度所有者，并用不透明遮罩覆盖源码；
+  - Viewer 首次渲染完成后移除遮罩、切到静态 host，并调用 `requestMeasure()`。
+- 工具栏最终保持常驻形式：用户明确反对“交互后才出现”的体验。`DiagramViewer`
+  回到创建 Viewer 时同步构建工具栏，Live Preview 与其它宿主一致；高度占位重新
+  包含工具栏，Viewer 出现后不再发生工具栏显隐导致的布局变化。
+- 用户反馈快速拖动仍能看到纯代码文本：根因是 CodeMirror 会在 Obsidian 生成
+  `.cm-embed-block` 之前短暂绘制 fenced 源码，DOM 扫描此时还没有接管对象。
+- 新增 Live Preview 行装饰：当光标不在 Mermaid block 内时，给整个 fenced
+  block 的源码行加 `mermaid-box-live-source-reserve`，用 `visibility: hidden`
+  保留行高并隐藏原始文本；若 Obsidian 已把 embed 放进被装饰的行，embed 自身
+  显式恢复可见。仅在 `.markdown-source-view.is-live-preview` 下启用，源码模式
+  不受影响；光标进入 block 后立即恢复源码显示，保证可编辑。
+- 取舍：分批创建 Viewer 仍保留；工具栏不再是交互触发，而是随 Viewer 常驻。
+
+### 验证结果
+
+```text
+npm run build                 PASS
+npm run test:core             PASS
+npm run test:mermaid          58/58 valid, 4/4 expected-invalid PASS
+npm run test:visual-editor    PASS
+npm run test:release          PASS
+npm run test:review           PASS
+git diff --check              PASS
+```
+
+- 最新构建已同步到
+  `D:\Work\WorkSpace\personal-agents\s116.scientific-space-station\Hotfix\.obsidian\plugins\mermaid-box`，
+  源/目标 SHA-256 一致。
+- 未验证：真实 Obsidian 中快速拖动不闪源码、编辑模式中键长距离往返和首次悬停
+  创建工具栏的实际手感。
+
 ## 回滚说明
 
-- 回退本次涉及的 7 个源码文件和 1 个测试文件；不涉及设置、持久化或发布元数据。
+- 回退本日志对应的 `src/`、`styles.css`、`scripts/core-config-tests.ts` 和
+  `.agent/` 改动；不涉及设置、持久化格式或发布标签。

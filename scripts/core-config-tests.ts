@@ -86,12 +86,14 @@ import {
 } from "../src/core/visual-editor/validation";
 import {
   createMermaidBlockRevision,
+  listMermaidBlocks,
   locateMermaidBlock,
   locateMermaidBlockBySource,
   replaceLocatedMermaidBlock
 } from "../src/core/visual-editor/block-location";
 import { VisualEditorSaveCoordinator } from "../src/core/visual-editor/save";
 import { mapFlowchartSvgEntities } from "../src/ui/mermaid/entity-map";
+import { readSvgIntrinsicSize } from "../src/ui/mermaid/svg";
 import { copyTextToClipboard } from "../src/ui/clipboard";
 import type { SourceEdit, SourceSnapshot } from "../src/types/editor";
 import type { VisualCandidateValidationInput } from "../src/types/visual-validation";
@@ -2296,6 +2298,15 @@ function testMermaidBlockLocation(): void {
     "flowchart LR\nA --> B\n```"
   );
   assert.equal(invalidReplacement.ok, false);
+
+  const listed = listMermaidBlocks(documentText, filePath);
+  assert.equal(listed.length, 3);
+  assert.equal(listed[0]?.source, "flowchart LR\nA[Start] --> B[End]");
+  assert.equal(listed[1]?.source, "flowchart TD\nC --> D");
+  const secondBlock = listed[1];
+  const thirdBlock = listed[2];
+  assert.ok(secondBlock && thirdBlock);
+  assert.ok(thirdBlock.block.blockFrom > secondBlock.block.blockFrom);
 }
 
 class TestMermaidBlockTransaction implements MermaidBlockTransactionPort {
@@ -3768,6 +3779,22 @@ function testSvgEntityMappingVariants(): void {
   `);
   const root = dom.window.document.querySelector("svg");
   assert.ok(root);
+  assert.deepEqual(
+    readSvgIntrinsicSize(root as unknown as SVGSVGElement),
+    { width: 400, height: 200 }
+  );
+  const sized = dom.window.document.createElementNS(
+    "http://www.w3.org/2000/svg",
+    "svg"
+  );
+  sized.setAttribute("width", "320px");
+  sized.setAttribute("height", "180");
+  assert.deepEqual(
+    readSvgIntrinsicSize(sized as unknown as SVGSVGElement),
+    { width: 320, height: 180 }
+  );
+  sized.setAttribute("width", "100%");
+  assert.equal(readSvgIntrinsicSize(sized as unknown as SVGSVGElement), null);
   const mapped = mapFlowchartSvgEntities(
     parsed,
     root as unknown as SVGSVGElement

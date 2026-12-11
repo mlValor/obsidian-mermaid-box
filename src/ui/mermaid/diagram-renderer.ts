@@ -2,7 +2,8 @@ import type { MermaidConfig } from "mermaid";
 import type { PluginStrings } from "../../core/i18n";
 import { renderMermaidSvg } from "../../core/renderer";
 import { copyTextToClipboard } from "../clipboard";
-import { parseMermaidSvg } from "./svg";
+import type { ViewerContentSize } from "../viewer/viewer-state";
+import { parseMermaidSvg, readSvgIntrinsicSize } from "./svg";
 
 export interface MermaidDiagramRendererOptions {
   readonly getConfig: () => MermaidConfig;
@@ -22,6 +23,38 @@ interface CachedRender {
 
 const RENDER_CACHE_LIMIT = 24;
 const renderCache = new Map<string, CachedRender>();
+
+/**
+ * Renders a diagram ahead of the CodeMirror viewport during idle time and
+ * stores the official SVG in the same cache used by mounted surfaces.
+ */
+export async function prewarmMermaidRender(
+  source: string,
+  config: MermaidConfig,
+  cacheKey: string
+): Promise<ViewerContentSize | null> {
+  const trimmed = source.trim();
+  if (!trimmed) {
+    return null;
+  }
+
+  const cached = takeCachedRender(cacheKey);
+  if (cached) {
+    return readRenderSize(cached.svg);
+  }
+
+  const result = await renderMermaidSvg(trimmed, config);
+  rememberCachedRender(cacheKey, result);
+  return readRenderSize(result.svg);
+}
+
+function readRenderSize(svgMarkup: string): ViewerContentSize | null {
+  try {
+    return readSvgIntrinsicSize(parseMermaidSvg(svgMarkup));
+  } catch {
+    return null;
+  }
+}
 
 /**
  * Host-neutral Mermaid SVG renderer. Platform adapters provide configuration

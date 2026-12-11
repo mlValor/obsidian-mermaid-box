@@ -5,8 +5,12 @@ import {
   type DiagramColorTheme,
   type ObsidianPaletteSnapshot
 } from "../../core/renderer";
-import { MermaidDiagramRenderer } from "../../ui/mermaid/diagram-renderer";
+import {
+  MermaidDiagramRenderer,
+  prewarmMermaidRender
+} from "../../ui/mermaid/diagram-renderer";
 import { createBrowserMermaidValidationCallbacks } from "../../ui/mermaid/validation";
+import type { ViewerContentSize } from "../../ui/viewer/viewer-state";
 import { getStrings } from "./i18n";
 
 export const MERMAID_VERSION = "12.4.0";
@@ -36,9 +40,11 @@ export class OfficialMermaidRenderer {
     this.renderer = new MermaidDiagramRenderer(element, source, {
       getConfig: () => readMermaidConfig(getColorTheme()),
       getCacheKey: (currentSource) =>
-        `${cacheScope}\u0000${readMermaidConfigSignature(
+        createMermaidRenderCacheKey(
+          currentSource,
+          cacheScope,
           getColorTheme()
-        )}\u0000${currentSource}`,
+        ),
       getStrings: () => getStrings(getLanguage()),
       version: MERMAID_VERSION
     });
@@ -55,6 +61,28 @@ export class OfficialMermaidRenderer {
   destroy(): void {
     this.renderer.destroy();
   }
+}
+
+export function prewarmObsidianMermaidRender(
+  source: string,
+  cacheScope: string,
+  colorTheme: DiagramColorTheme
+): Promise<ViewerContentSize | null> {
+  return prewarmMermaidRender(
+    source,
+    readMermaidConfig(colorTheme),
+    createMermaidRenderCacheKey(source, cacheScope, colorTheme)
+  );
+}
+
+function createMermaidRenderCacheKey(
+  source: string,
+  cacheScope: string,
+  colorTheme: DiagramColorTheme
+): string {
+  return `${cacheScope}\u0000${readMermaidConfigSignature(
+    colorTheme
+  )}\u0000${source}`;
 }
 
 function readMermaidConfig(colorTheme: DiagramColorTheme): MermaidConfig {

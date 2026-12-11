@@ -11,6 +11,7 @@ import {
 } from "./viewer-state";
 import type { PngExportScale } from "../export/png-export";
 import { ViewportController } from "./viewport-controller";
+import { readSvgIntrinsicSize } from "../mermaid/svg";
 
 export interface DiagramViewerLabels {
   readonly viewer: string;
@@ -88,29 +89,29 @@ export class DiagramViewer {
   private readonly viewerLabelElement: HTMLElement;
   private readonly toolbarElement: HTMLElement;
   private readonly toolbarLabelElement: HTMLElement;
-  private readonly toolbarToggleButton: HTMLButtonElement;
-  private readonly toolbarActionsElement: HTMLElement;
-  private readonly visualModeButton: HTMLButtonElement;
-  private readonly interactionButton: HTMLButtonElement;
-  private readonly gridButton: HTMLButtonElement;
-  private readonly zoomControlsElement: HTMLElement;
-  private readonly zoomOutButton: HTMLButtonElement;
-  private readonly zoomInButton: HTMLButtonElement;
-  private readonly fitWidthButton: HTMLButtonElement;
-  private readonly actualSizeButton: HTMLButtonElement;
-  private readonly copySourceButton: HTMLButtonElement;
-  private readonly exportMenuElement: HTMLDetailsElement;
-  private readonly exportMenuSummaryElement: HTMLElement;
-  private readonly exportMmdButton: HTMLButtonElement;
-  private readonly exportSvgButton: HTMLButtonElement;
-  private readonly exportPngGroupElement: HTMLFieldSetElement;
-  private readonly exportPngLegendElement: HTMLLegendElement;
-  private readonly exportPngScaleLabelElement: HTMLLabelElement;
-  private readonly exportPngScaleInput: HTMLInputElement;
-  private readonly exportPngButton: HTMLButtonElement;
+  private toolbarToggleButton!: HTMLButtonElement;
+  private toolbarActionsElement!: HTMLElement;
+  private visualModeButton!: HTMLButtonElement;
+  private interactionButton!: HTMLButtonElement;
+  private gridButton!: HTMLButtonElement;
+  private zoomControlsElement!: HTMLElement;
+  private zoomOutButton!: HTMLButtonElement;
+  private zoomInButton!: HTMLButtonElement;
+  private fitWidthButton!: HTMLButtonElement;
+  private actualSizeButton!: HTMLButtonElement;
+  private copySourceButton!: HTMLButtonElement;
+  private exportMenuElement!: HTMLDetailsElement;
+  private exportMenuSummaryElement!: HTMLElement;
+  private exportMmdButton!: HTMLButtonElement;
+  private exportSvgButton!: HTMLButtonElement;
+  private exportPngGroupElement!: HTMLFieldSetElement;
+  private exportPngLegendElement!: HTMLLegendElement;
+  private exportPngScaleLabelElement!: HTMLLabelElement;
+  private exportPngScaleInput!: HTMLInputElement;
+  private exportPngButton!: HTMLButtonElement;
 
-  private readonly openSourceButton: HTMLButtonElement;
-  private readonly zoomBadgeElement: HTMLOutputElement;
+  private openSourceButton!: HTMLButtonElement;
+  private zoomBadgeElement!: HTMLOutputElement;
   private readonly zoomStatusElement: HTMLElement;
   private readonly viewportElement: HTMLElement;
   private readonly viewportLabelElement: HTMLElement;
@@ -135,6 +136,7 @@ export class DiagramViewer {
   private readonly layoutMode: "natural" | "fill";
   private readonly placeholderContentSize: ViewerContentSize | null;
   private placeholderPending: boolean;
+  private toolbarBuilt = false;
   private destroyed = false;
 
   constructor(hostElement: HTMLElement, options: DiagramViewerOptions) {
@@ -169,146 +171,16 @@ export class DiagramViewer {
     this.toolbarLabelElement.className = "mermaid-box-visually-hidden";
     this.toolbarLabelElement.id = toolbarLabelId;
     this.toolbarElement.setAttribute("aria-labelledby", toolbarLabelId);
-
-    const actionsId = `mermaid-box-viewer-actions-${nextViewerId++}`;
-    this.toolbarToggleButton = createToolbarButton(
-      "mermaid-box-viewer-toolbar-toggle",
-      "⋯"
-    );
-    this.toolbarToggleButton.setAttribute("aria-controls", actionsId);
-    this.toolbarToggleButton.setAttribute("aria-expanded", "false");
-
-    this.toolbarActionsElement = document.createElement("div");
-    this.toolbarActionsElement.className = "mermaid-box-viewer-toolbar-actions";
-    this.toolbarActionsElement.id = actionsId;
-
-    this.visualModeButton = createToolbarIconButton(
-      "mermaid-box-viewer-toolbar-button mermaid-box-viewer-toolbar-button--icon",
-      "expand"
-    );
-    this.interactionButton = createToolbarIconButton(
-      "mermaid-box-viewer-toolbar-button mermaid-box-viewer-toolbar-button--icon mermaid-box-viewer-interaction-toggle",
-      "move"
-    );
-    this.interactionButton.setAttribute("aria-pressed", "false");
-    this.gridButton = createToolbarIconButton(
-      "mermaid-box-viewer-toolbar-button mermaid-box-viewer-toolbar-button--icon mermaid-box-viewer-grid-toggle",
-      "grid"
-    );
-    this.gridButton.setAttribute("aria-pressed", "false");
-    this.zoomControlsElement = document.createElement("div");
-    this.zoomControlsElement.className = "mermaid-box-viewer-zoom-controls";
-    this.zoomOutButton = createToolbarButton(
-      "mermaid-box-viewer-toolbar-button",
-      "−"
-    );
-    this.zoomInButton = createToolbarButton(
-      "mermaid-box-viewer-toolbar-button",
-      "+"
-    );
-    this.fitWidthButton = createToolbarIconButton(
-      "mermaid-box-viewer-toolbar-button mermaid-box-viewer-toolbar-button--icon",
-      "fit-width"
-    );
-    this.actualSizeButton = createToolbarButton(
-      "mermaid-box-viewer-toolbar-button mermaid-box-viewer-toolbar-button--text",
-      "1:1"
-    );
-    this.copySourceButton = createToolbarButton(
-      "mermaid-box-viewer-toolbar-button",
-      "⧉"
-    );
-    this.exportMmdButton = createToolbarButton(
-      "mermaid-box-viewer-export-item",
-      "MMD"
-    );
-    this.exportSvgButton = createToolbarButton(
-      "mermaid-box-viewer-export-item",
-      "SVG"
-    );
-    this.exportPngGroupElement = document.createElement("fieldset");
-    this.exportPngGroupElement.className = "mermaid-box-viewer-png-export";
-    this.exportPngLegendElement = document.createElement("legend");
-    this.exportPngLegendElement.className = "mermaid-box-viewer-png-legend";
-    const pngScaleId = `${actionsId}-png-scale`;
-    this.exportPngScaleLabelElement = document.createElement("label");
-    this.exportPngScaleLabelElement.className =
-      "mermaid-box-viewer-png-scale-label";
-    this.exportPngScaleLabelElement.htmlFor = pngScaleId;
-    this.exportPngScaleInput = document.createElement("input");
-    this.exportPngScaleInput.type = "range";
-    this.exportPngScaleInput.className = "mermaid-box-viewer-png-scale-range";
-    this.exportPngScaleInput.id = pngScaleId;
-    this.exportPngScaleInput.min = "1";
-    this.exportPngScaleInput.max = "5";
-    this.exportPngScaleInput.step = "1";
-    this.exportPngScaleInput.value = "2";
-    this.exportPngButton = createToolbarButton(
-      "mermaid-box-viewer-export-item mermaid-box-viewer-png-export-button",
-      "PNG"
-    );
-    this.exportPngGroupElement.append(
-      this.exportPngLegendElement,
-      this.exportPngScaleLabelElement,
-      this.exportPngScaleInput,
-      this.exportPngButton
-    );
-    this.openSourceButton = createToolbarButton(
-      "mermaid-box-viewer-toolbar-button mermaid-box-viewer-toolbar-button--text",
-      "</>"
-    );
-    this.zoomBadgeElement = document.createElement("output");
-    this.zoomBadgeElement.className = "mermaid-box-viewer-zoom-badge";
-    this.zoomBadgeElement.setAttribute("aria-hidden", "true");
     this.zoomStatusElement = document.createElement("span");
     this.zoomStatusElement.className = "mermaid-box-visually-hidden";
     this.zoomStatusElement.setAttribute("role", "status");
     this.zoomStatusElement.setAttribute("aria-live", "polite");
     this.zoomStatusElement.setAttribute("aria-atomic", "true");
-    this.zoomControlsElement.append(
-      this.zoomOutButton,
-      this.zoomBadgeElement,
-      this.zoomInButton
-    );
-
-    this.exportMenuElement = document.createElement("details");
-    this.exportMenuElement.className = "mermaid-box-viewer-export-menu";
-    this.exportMenuSummaryElement = document.createElement("summary");
-    this.exportMenuSummaryElement.className =
-      "mermaid-box-viewer-toolbar-button mermaid-box-viewer-export-summary";
-    this.exportMenuSummaryElement.textContent = "⇩";
-    const exportMenuContent = document.createElement("div");
-    exportMenuContent.className = "mermaid-box-viewer-export-menu-content";
-    exportMenuContent.append(
-      this.exportMmdButton,
-      this.exportSvgButton,
-      this.exportPngGroupElement
-    );
-    this.exportMenuElement.append(
-      this.exportMenuSummaryElement,
-      exportMenuContent
-    );
-
-    this.toolbarActionsElement.append(
-      this.visualModeButton,
-      this.interactionButton,
-      this.gridButton,
-      this.fitWidthButton,
-      this.actualSizeButton,
-      this.copySourceButton,
-      this.exportMenuElement,
-      this.openSourceButton
-    );
-    this.toolbarElement.append(
-      this.toolbarLabelElement,
-      this.toolbarToggleButton,
-      this.toolbarActionsElement,
-      this.zoomControlsElement
-    );
+    this.toolbarElement.append(this.toolbarLabelElement);
 
     this.viewportElement = document.createElement("div");
     this.viewportElement.className = "mermaid-box-viewer-viewport";
-    const viewportLabelId = `${actionsId}-viewport-label`;
+    const viewportLabelId = `mermaid-box-viewer-viewport-label-${nextViewerId++}`;
     this.viewportLabelElement = document.createElement("span");
     this.viewportLabelElement.className = "mermaid-box-visually-hidden";
     this.viewportLabelElement.id = viewportLabelId;
@@ -344,7 +216,7 @@ export class DiagramViewer {
     this.viewportController.setGestureInteractionEnabled(
       this.interactionEnabled
     );
-    this.bindToolbarEvents();
+    this.ensureToolbar();
     this.setLabels(options.labels);
     this.hostElement.replaceChildren(this.rootElement);
 
@@ -447,6 +319,9 @@ export class DiagramViewer {
     this.labels = labels;
     this.viewerLabelElement.textContent = labels.viewer;
     this.toolbarLabelElement.textContent = labels.toolbar;
+    if (!this.toolbarBuilt) {
+      return;
+    }
     this.toolbarToggleButton.setAttribute("aria-label", labels.toolbarToggle);
     setButtonLabel(this.visualModeButton, labels.visualMode);
     this.syncInteractionControl();
@@ -512,10 +387,12 @@ export class DiagramViewer {
       cleanup();
     }
     this.toolbarElement.removeEventListener("keydown", this.handleToolbarKeyDown);
-    this.exportMenuElement.removeEventListener(
-      "toggle",
-      this.handleExportMenuToggle
-    );
+    if (this.toolbarBuilt) {
+      this.exportMenuElement.removeEventListener(
+        "toggle",
+        this.handleExportMenuToggle
+      );
+    }
     document.removeEventListener(
       "pointerdown",
       this.handleDocumentPointerDown,
@@ -562,6 +439,148 @@ export class DiagramViewer {
     this.exportMenuElement.addEventListener("toggle", this.handleExportMenuToggle);
     this.toolbarElement.addEventListener("keydown", this.handleToolbarKeyDown);
     document.addEventListener("pointerdown", this.handleDocumentPointerDown, true);
+  }
+
+  private ensureToolbar(): void {
+    if (this.toolbarBuilt || this.destroyed) {
+      return;
+    }
+
+    this.toolbarBuilt = true;
+
+    const actionsId = `mermaid-box-viewer-actions-${nextViewerId++}`;
+    this.toolbarToggleButton = createToolbarButton(
+      "mermaid-box-viewer-toolbar-toggle",
+      "⋯"
+    );
+    this.toolbarToggleButton.setAttribute("aria-controls", actionsId);
+    this.toolbarToggleButton.setAttribute("aria-expanded", "false");
+
+    this.toolbarActionsElement = document.createElement("div");
+    this.toolbarActionsElement.className = "mermaid-box-viewer-toolbar-actions";
+    this.toolbarActionsElement.id = actionsId;
+
+    this.visualModeButton = createToolbarIconButton(
+      "mermaid-box-viewer-toolbar-button mermaid-box-viewer-toolbar-button--icon",
+      "expand"
+    );
+    this.interactionButton = createToolbarIconButton(
+      "mermaid-box-viewer-toolbar-button mermaid-box-viewer-toolbar-button--icon mermaid-box-viewer-interaction-toggle",
+      "move"
+    );
+    this.interactionButton.setAttribute("aria-pressed", "false");
+    this.gridButton = createToolbarIconButton(
+      "mermaid-box-viewer-toolbar-button mermaid-box-viewer-toolbar-button--icon mermaid-box-viewer-grid-toggle",
+      "grid"
+    );
+    this.gridButton.setAttribute("aria-pressed", "false");
+    this.zoomControlsElement = document.createElement("div");
+    this.zoomControlsElement.className = "mermaid-box-viewer-zoom-controls";
+    this.zoomOutButton = createToolbarButton(
+      "mermaid-box-viewer-toolbar-button",
+      "−"
+    );
+    this.zoomInButton = createToolbarButton(
+      "mermaid-box-viewer-toolbar-button",
+      "+"
+    );
+    this.fitWidthButton = createToolbarIconButton(
+      "mermaid-box-viewer-toolbar-button mermaid-box-viewer-toolbar-button--icon",
+      "fit-width"
+    );
+    this.actualSizeButton = createToolbarButton(
+      "mermaid-box-viewer-toolbar-button mermaid-box-viewer-toolbar-button--text",
+      "1:1"
+    );
+    this.copySourceButton = createToolbarButton(
+      "mermaid-box-viewer-toolbar-button",
+      "⧉"
+    );
+    this.exportMmdButton = createToolbarButton(
+      "mermaid-box-viewer-export-item",
+      "MMD"
+    );
+    this.exportSvgButton = createToolbarButton(
+      "mermaid-box-viewer-export-item",
+      "SVG"
+    );
+    this.exportPngGroupElement = document.createElement("fieldset");
+    this.exportPngGroupElement.className = "mermaid-box-viewer-png-export";
+    this.exportPngLegendElement = document.createElement("legend");
+    this.exportPngLegendElement.className = "mermaid-box-viewer-png-legend";
+    const pngScaleId = `${actionsId}-png-scale`;
+    this.exportPngScaleLabelElement = document.createElement("label");
+    this.exportPngScaleLabelElement.className =
+      "mermaid-box-viewer-png-scale-label";
+    this.exportPngScaleLabelElement.htmlFor = pngScaleId;
+    this.exportPngScaleInput = document.createElement("input");
+    this.exportPngScaleInput.type = "range";
+    this.exportPngScaleInput.className = "mermaid-box-viewer-png-scale-range";
+    this.exportPngScaleInput.id = pngScaleId;
+    this.exportPngScaleInput.min = "1";
+    this.exportPngScaleInput.max = "5";
+    this.exportPngScaleInput.step = "1";
+    this.exportPngScaleInput.value = "2";
+    this.exportPngButton = createToolbarButton(
+      "mermaid-box-viewer-export-item mermaid-box-viewer-png-export-button",
+      "PNG"
+    );
+    this.exportPngGroupElement.append(
+      this.exportPngLegendElement,
+      this.exportPngScaleLabelElement,
+      this.exportPngScaleInput,
+      this.exportPngButton
+    );
+    this.openSourceButton = createToolbarButton(
+      "mermaid-box-viewer-toolbar-button mermaid-box-viewer-toolbar-button--text",
+      "</>"
+    );
+    this.zoomBadgeElement = document.createElement("output");
+    this.zoomBadgeElement.className = "mermaid-box-viewer-zoom-badge";
+    this.zoomBadgeElement.setAttribute("aria-hidden", "true");
+    this.zoomControlsElement.append(
+      this.zoomOutButton,
+      this.zoomBadgeElement,
+      this.zoomInButton
+    );
+
+    this.exportMenuElement = document.createElement("details");
+    this.exportMenuElement.className = "mermaid-box-viewer-export-menu";
+    this.exportMenuSummaryElement = document.createElement("summary");
+    this.exportMenuSummaryElement.className =
+      "mermaid-box-viewer-toolbar-button mermaid-box-viewer-export-summary";
+    this.exportMenuSummaryElement.textContent = "⇩";
+    const exportMenuContent = document.createElement("div");
+    exportMenuContent.className = "mermaid-box-viewer-export-menu-content";
+    exportMenuContent.append(
+      this.exportMmdButton,
+      this.exportSvgButton,
+      this.exportPngGroupElement
+    );
+    this.exportMenuElement.append(
+      this.exportMenuSummaryElement,
+      exportMenuContent
+    );
+
+    this.toolbarActionsElement.append(
+      this.visualModeButton,
+      this.interactionButton,
+      this.gridButton,
+      this.fitWidthButton,
+      this.actualSizeButton,
+      this.copySourceButton,
+      this.exportMenuElement,
+      this.openSourceButton
+    );
+    this.toolbarElement.replaceChildren(
+      this.toolbarLabelElement,
+      this.toolbarToggleButton,
+      this.toolbarActionsElement,
+      this.zoomControlsElement
+    );
+
+    this.bindToolbarEvents();
+    this.setLabels(this.labels);
   }
 
   private requestPngExport(scale: PngExportScale): void {
@@ -616,6 +635,9 @@ export class DiagramViewer {
   };
 
   private readonly handleExportMenuToggle = (): void => {
+    if (!this.toolbarBuilt) {
+      return;
+    }
     if (!this.exportMenuElement.open) {
       return;
     }
@@ -624,6 +646,9 @@ export class DiagramViewer {
 
   private setToolbarExpanded(expanded: boolean): void {
     this.toolbarExpanded = expanded;
+    if (!this.toolbarBuilt) {
+      return;
+    }
     this.toolbarElement.classList.toggle("is-toolbar-expanded", expanded);
     this.toolbarElement.classList.toggle("is-toolbar-collapsed", !expanded);
     this.toolbarToggleButton.setAttribute("aria-expanded", String(expanded));
@@ -640,6 +665,9 @@ export class DiagramViewer {
   }
 
   private syncInteractionControl(): void {
+    if (!this.toolbarBuilt) {
+      return;
+    }
     const enabled = this.interactionEnabled && this.hasInteractiveContent;
     this.rootElement.dataset.interaction = enabled ? "enabled" : "disabled";
     this.interactionButton.hidden = !this.interactionToggleVisible;
@@ -655,6 +683,9 @@ export class DiagramViewer {
   }
 
   private syncGridControl(): void {
+    if (!this.toolbarBuilt) {
+      return;
+    }
     const enabled = this.gridEnabled;
     this.gridButton.setAttribute("aria-pressed", String(enabled));
     this.gridButton.setAttribute(
@@ -673,18 +704,24 @@ export class DiagramViewer {
   }
 
   private closeExportMenu(): void {
+    if (!this.toolbarBuilt) {
+      return;
+    }
     this.exportMenuElement.open = false;
   }
 
   private syncToolbarState(state: ViewerViewportState): void {
     const percent = Math.max(1, Math.round(state.scale * 100));
-    this.zoomBadgeElement.textContent = `${percent}%`;
-    this.zoomStatusElement.textContent = this.labels.zoomStatus(percent);
     this.viewportLabelElement.textContent = this.labels.canvasStatus(
       percent,
       state.fitMode
     );
     this.rootElement.dataset.zoom = String(percent);
+    if (!this.toolbarBuilt) {
+      return;
+    }
+    this.zoomBadgeElement.textContent = `${percent}%`;
+    this.zoomStatusElement.textContent = this.labels.zoomStatus(percent);
 
     const canTransform = this.hasInteractiveContent;
     this.zoomOutButton.disabled =
@@ -1022,25 +1059,10 @@ function readSvgContentSize(
     return null;
   }
 
-  const viewBox = svg.getAttribute("viewBox");
-  if (viewBox) {
-    const values = viewBox.trim().split(/[\s,]+/).map(Number);
-    if (
-      values.length === 4 &&
-      values.every(Number.isFinite) &&
-      values[2] > 0 &&
-      values[3] > 0
-    ) {
-      setIntrinsicSvgSize(svg, values[2], values[3]);
-      return { width: values[2], height: values[3] };
-    }
-  }
-
-  const width = readPixelDimension(svg.getAttribute("width"));
-  const height = readPixelDimension(svg.getAttribute("height"));
-  if (width !== null && height !== null) {
-    setIntrinsicSvgSize(svg, width, height);
-    return { width, height };
+  const intrinsic = readSvgIntrinsicSize(svg);
+  if (intrinsic) {
+    setIntrinsicSvgSize(svg, intrinsic.width, intrinsic.height);
+    return intrinsic;
   }
 
   const rect = svg.getBoundingClientRect();
@@ -1061,16 +1083,6 @@ function setIntrinsicSvgSize(
   svg.setAttribute("width", String(width));
   svg.setAttribute("height", String(height));
 }
-
-function readPixelDimension(value: string | null): number | null {
-  if (!value || value.endsWith("%")) {
-    return null;
-  }
-
-  const parsed = Number.parseFloat(value);
-  return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
-}
-
 
 function clamp(value: number, minimum: number, maximum: number): number {
   return Math.min(maximum, Math.max(minimum, value));
