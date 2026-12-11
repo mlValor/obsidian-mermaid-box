@@ -25,7 +25,8 @@ import {
   calculateMermaidDefaultViewport,
   calculateZoomedViewportState,
   clampViewportScale,
-  createInitialViewerState
+  createInitialViewerState,
+  isNaturalLayoutWidthJitter
 } from "../src/ui/viewer/viewer-state";
 import {
   DiagramViewer,
@@ -86,6 +87,7 @@ import {
 import {
   createMermaidBlockRevision,
   locateMermaidBlock,
+  locateMermaidBlockBySource,
   replaceLocatedMermaidBlock
 } from "../src/core/visual-editor/block-location";
 import { VisualEditorSaveCoordinator } from "../src/core/visual-editor/save";
@@ -491,6 +493,12 @@ function testViewerLayout(): void {
   assert.equal(initial.scale, 1);
   assert.equal(initial.baseScale, 1);
   assert.equal(initial.fitMode, "default");
+  assert.equal(isNaturalLayoutWidthJitter(800, 785), true);
+  assert.equal(isNaturalLayoutWidthJitter(800, 777), true);
+  assert.equal(isNaturalLayoutWidthJitter(800, 776), false);
+  assert.equal(isNaturalLayoutWidthJitter(800, 775), false);
+  assert.equal(isNaturalLayoutWidthJitter(800, 860), false);
+  assert.equal(isNaturalLayoutWidthJitter(0, 800), false);
 
   const natural = calculateMermaidDefaultViewport(
     { width: 320, height: 2400 },
@@ -716,6 +724,7 @@ function testViewerChrome(): void {
     rendered.innerHTML =
       '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 80"></svg>';
     viewer.refreshLayout();
+    assert.deepEqual(viewer.contentSize, { width: 120, height: 80 });
     assert.equal(interactionButton.disabled, false);
     assert.equal(gridButton.disabled, false);
     assert.equal(viewport.getAttribute("tabindex"), "0");
@@ -883,6 +892,62 @@ function testViewerChrome(): void {
     assert.equal(revertedWheel.defaultPrevented, false);
     viewer.destroy();
   } finally {
+    restoreGlobals();
+    dom.window.close();
+  }
+}
+
+function testViewerPlaceholderHeight(): void {
+  const dom = new JSDOM("<!doctype html><html><body></body></html>", {
+    pretendToBeVisual: true,
+    url: "https://mermaid.test/"
+  });
+  const restoreGlobals = installMermaidDomGlobals(dom);
+  const elementPrototype = Element.prototype;
+  const descriptor = Object.getOwnPropertyDescriptor(
+    elementPrototype,
+    "clientWidth"
+  );
+  try {
+    Object.defineProperty(elementPrototype, "clientWidth", {
+      configurable: true,
+      get: () => 760
+    });
+    const host = document.createElement("div");
+    document.body.append(host);
+    const viewer = new DiagramViewer(host, {
+      labels: createTestViewerLabels(getStrings("en", "en-US")),
+      initialContentSize: { width: 900, height: 2000 }
+    });
+    const viewport = host.querySelector<HTMLElement>(
+      ".mermaid-box-viewer-viewport"
+    );
+    const rendered = host.querySelector<HTMLElement>(".mermaid-box-rendered");
+    assert.ok(viewport);
+    assert.ok(rendered);
+    const expected = calculateMermaidDefaultViewport(
+      { width: 900, height: 2000 },
+      760
+    ).state.viewportHeight;
+    assert.equal(viewport.style.height, `${expected}px`);
+    assert.equal(rendered.style.width, "900px");
+    assert.equal(rendered.style.height, "2000px");
+
+    viewer.refreshLayout();
+    assert.equal(viewport.style.height, `${expected}px`);
+
+    rendered.innerHTML =
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 2000"></svg>';
+    viewer.refreshLayout();
+    assert.deepEqual(viewer.contentSize, { width: 900, height: 2000 });
+    assert.equal(viewport.style.height, `${expected}px`);
+    viewer.destroy();
+  } finally {
+    if (descriptor) {
+      Object.defineProperty(elementPrototype, "clientWidth", descriptor);
+    } else {
+      Reflect.deleteProperty(elementPrototype, "clientWidth");
+    }
     restoreGlobals();
     dom.window.close();
   }
@@ -2181,6 +2246,50 @@ function testMermaidBlockLocation(): void {
     assert.equal(relocated.ok, true);
   }
 
+  const sectionText = [
+    "## Section",
+    "",
+    "- item",
+    "",
+    "```mermaid",
+    "flowchart TD",
+    "A --> B",
+    "```",
+    ""
+  ].join("\n");
+  const bySource = locateMermaidBlockBySource(
+    sectionText,
+    "flowchart TD\nA --> B\n",
+    filePath,
+    10
+  );
+  assert.equal(bySource.ok, true, JSON.stringify(bySource));
+  if (bySource.ok) {
+    assert.equal(bySource.located.block.lineStart, 14);
+    assert.equal(bySource.located.block.lineEnd, 17);
+    assert.equal(bySource.located.source, "flowchart TD\nA --> B");
+  }
+
+  const duplicateSource = locateMermaidBlockBySource(
+    "```mermaid\nflowchart TD\nA --> B\n```\n\n```mermaid\nflowchart TD\nA --> B\n```\n",
+    "flowchart TD\nA --> B",
+    filePath
+  );
+  assert.equal(duplicateSource.ok, false);
+  if (!duplicateSource.ok) {
+    assert.equal(duplicateSource.code, "ambiguous_block");
+  }
+
+  const missingSource = locateMermaidBlockBySource(
+    sectionText,
+    "flowchart TD\nX --> Y",
+    filePath
+  );
+  assert.equal(missingSource.ok, false);
+  if (!missingSource.ok) {
+    assert.equal(missingSource.code, "block_not_found");
+  }
+
   const invalidReplacement = replaceLocatedMermaidBlock(
     documentText,
     first.located,
@@ -2475,6 +2584,7 @@ export default async function runTests(): Promise<void> {
   testViewerLayout();
   testViewerZoom();
   testViewerChrome();
+  testViewerPlaceholderHeight();
   testVisualModeViewerInteraction();
   await testClipboardCopy();
   await testVisualEditorWorkspace();

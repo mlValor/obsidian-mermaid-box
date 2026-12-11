@@ -11,12 +11,15 @@ import { ObsidianDiagramSurface } from "./diagram-surface";
 import type { DiagramColorTheme } from "../../core/renderer";
 import type { HostActions, MermaidBlockLocation } from "../../types/host";
 import { createMermaidSourceSlice } from "../../core/visual-editor/fenced-source";
+import type { ViewerContentSize } from "../../ui/viewer/viewer-state";
 
 const WIDGET_SELECTOR = ".cm-embed-block.cm-lang-mermaid";
 const HOST_CLASS = "mermaid-box-live-host";
 const HIDDEN_CLASS = "mermaid-box-live-hidden";
 const GUARD_CLASS = "mermaid-box-live-guard";
 const CORE_OUTPUT_SELECTOR = ".mermaid, .mermaid-wrapper";
+const MAX_CACHED_CONTENT_SIZES = 64;
+let nextLivePreviewScope = 1;
 const FENCE_PATTERN = /^\s*(`{3,}|~{3,})\s*([A-Za-z0-9_+-]*)/;
 const CLOSING_FENCE_PATTERN = /^\s*(`{3,}|~{3,})\s*$/;
 
@@ -46,31 +49,33 @@ export function createLivePreviewExtension(plugin: LivePreviewHost) {
   return ViewPlugin.fromClass(
     class implements PluginValue {
       private readonly managed = new Map<HTMLElement, ManagedEntry>();
+      private readonly contentSizes = new Map<string, ViewerContentSize>();
+      private readonly viewScope = nextLivePreviewScope++;
       private readonly observer: MutationObserver;
       private readonly unregisterRescan: () => void;
       private animationFrame: number | null = null;
+      private microtaskQueued = false;
       private restoreScrollFrame: number | null = null;
       private forceRender = false;
+      private sourceCheckPending = true;
       private destroyed = false;
 
       constructor(private readonly view: EditorView) {
-        this.observer = new MutationObserver(() => this.schedule());
+        this.observer = new MutationObserver(() => this.scheduleImmediate());
         this.observer.observe(view.dom, { childList: true, subtree: true });
         this.unregisterRescan = plugin.registerLivePreviewRescan((force) => {
           this.forceRender = this.forceRender || force;
+          this.sourceCheckPending = true;
           this.schedule();
         });
-        this.schedule();
+        this.scheduleImmediate();
       }
 
       update(update: ViewUpdate): void {
-        if (update.docChanged || update.viewportChanged) {
+        if (update.docChanged) {
+          this.sourceCheckPending = true;
           this.schedule();
         }
-      }
-
-      docViewUpdate(): void {
-        this.scan();
       }
 
       destroy(): void {
@@ -104,7 +109,23 @@ export function createLivePreviewExtension(plugin: LivePreviewHost) {
         });
       }
 
+      private scheduleImmediate(): void {
+        if (this.microtaskQueued || this.destroyed) {
+          return;
+        }
+
+        this.microtaskQueued = true;
+        queueMicrotask(() => {
+          this.microtaskQueued = false;
+          if (!this.destroyed) {
+            this.scan();
+          }
+        });
+      }
+
       private scan(): void {
+        const checkSources = this.sourceCheckPending;
+        this.sourceCheckPending = false;
         if (this.forceRender) {
           for (const [widget, entry] of Array.from(this.managed)) {
             this.dispose(widget, entry);
@@ -125,13 +146,26 @@ export function createLivePreviewExtension(plugin: LivePreviewHost) {
         );
 
         for (const widget of widgets) {
-          this.ensureRenderer(widget);
+          this.ensureRenderer(widget, checkSources);
         }
       }
 
-      private ensureRenderer(widget: HTMLElement): void {
+      private ensureRenderer(
+        widget: HTMLElement,
+        checkSources: boolean
+      ): void {
         if (!plugin.isOfficialRendererEnabled()) {
           this.releaseWidget(widget);
+          return;
+        }
+
+        const current = this.managed.get(widget);
+        const host = widget.querySelector<HTMLElement>(`:scope > .${HOST_CLASS}`);
+        if (current && host && !checkSources) {
+          // Scroll-driven widget mounts do not change the document. Reuse the
+          // existing binding instead of re-running posAtDOM and fence scans for
+          // every diagram on the page.
+          this.hideCoreOutput(widget, host, current);
           return;
         }
 
@@ -140,8 +174,6 @@ export function createLivePreviewExtension(plugin: LivePreviewHost) {
           return;
         }
 
-        const current = this.managed.get(widget);
-        const host = widget.querySelector<HTMLElement>(`:scope > .${HOST_CLASS}`);
         const sourcePath = this.getSourcePath();
 
         if (current && current.source === source.text && host) {
@@ -156,6 +188,13 @@ export function createLivePreviewExtension(plugin: LivePreviewHost) {
         }
 
         const nextHost = createDiv({ cls: HOST_CLASS });
+        const cachedSize = this.contentSizes.get(source.text);
+        if (!cachedSize) {
+          // Keep the native output as the height owner while the first render
+          // runs. An absolutely positioned, hidden host does not add a second
+          // block height, so the swap cannot double the embed height.
+          nextHost.classList.add("is-preparing");
+        }
         widget.appendChild(nextHost);
 
         let entry: ManagedEntry | null = null;
@@ -165,8 +204,10 @@ export function createLivePreviewExtension(plugin: LivePreviewHost) {
           host: plugin.getHostActions(),
           getLanguage: () => plugin.getMermaidLanguage(),
           getColorTheme: () => plugin.getDiagramColorTheme(),
+          cacheScope: `${this.viewScope}:${source.blockFrom}`,
           getBlockLocation: () =>
             entry?.block ?? createBlockLocation(this.getSourcePath(), source),
+          initialContentSize: cachedSize,
           openSourceInPlace: () => {
             if (entry) {
               this.selectSource(entry.block);
@@ -180,13 +221,26 @@ export function createLivePreviewExtension(plugin: LivePreviewHost) {
         };
         this.managed.set(widget, entry);
 
+        if (cachedSize) {
+          this.hideCoreOutput(widget, nextHost, entry);
+        }
+
         void surface.refresh().then(() => {
           if (
             !this.destroyed &&
             widget.isConnected &&
             this.managed.get(widget)?.surface === surface
           ) {
+            const renderedSize = surface.getRenderedContentSize();
+            if (renderedSize) {
+              this.rememberContentSize(source.text, renderedSize);
+            }
+            nextHost.classList.remove("is-preparing");
             this.hideCoreOutput(widget, nextHost, entry);
+            // CodeMirror measures embed blocks lazily. Settle the widget height
+            // explicitly so the final Mermaid size does not shift the editor
+            // scroll position after the user stops wheeling.
+            this.view.requestMeasure();
           }
         });
       }
@@ -202,12 +256,39 @@ export function createLivePreviewExtension(plugin: LivePreviewHost) {
         }
 
         widget.classList.add(GUARD_CLASS);
+        let visibilityChanged = false;
         for (const child of Array.from(widget.children)) {
+          const shouldHide =
+            child !== host && child.matches(CORE_OUTPUT_SELECTOR);
+          if (child.classList.contains(HIDDEN_CLASS) !== shouldHide) {
+            visibilityChanged = true;
+          }
           if (child !== host && child.matches(CORE_OUTPUT_SELECTOR)) {
             child.classList.add(HIDDEN_CLASS);
           } else {
             child.classList.remove(HIDDEN_CLASS);
           }
+        }
+        if (visibilityChanged) {
+          this.view.requestMeasure();
+        }
+      }
+
+      private rememberContentSize(
+        source: string,
+        size: ViewerContentSize
+      ): void {
+        if (size.width <= 0 || size.height <= 0) {
+          return;
+        }
+        this.contentSizes.delete(source);
+        this.contentSizes.set(source, size);
+        while (this.contentSizes.size > MAX_CACHED_CONTENT_SIZES) {
+          const oldest = this.contentSizes.keys().next().value;
+          if (oldest === undefined) {
+            break;
+          }
+          this.contentSizes.delete(oldest);
         }
       }
 
@@ -243,6 +324,7 @@ export function createLivePreviewExtension(plugin: LivePreviewHost) {
         for (const child of Array.from(widget.children)) {
           child.classList.remove(HIDDEN_CLASS);
         }
+        this.view.requestMeasure();
       }
 
       private dispose(widget: HTMLElement, entry: ManagedEntry): void {
@@ -253,6 +335,7 @@ export function createLivePreviewExtension(plugin: LivePreviewHost) {
 
         entry.surface.destroy();
         widget.querySelector(`:scope > .${HOST_CLASS}`)?.remove();
+        this.view.requestMeasure();
       }
 
       private findSource(widget: HTMLElement): MermaidSource | null {

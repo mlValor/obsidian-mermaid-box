@@ -52,6 +52,12 @@ const MIN_FIT_SCALE = 0.001;
 export const VIEWPORT_MIN_SCALE = 0.1;
 export const VIEWPORT_MAX_SCALE = 4;
 const MAX_FIT_SCALE = VIEWPORT_MAX_SCALE;
+/**
+ * Reading view scrollbars and hover chrome can shrink the available width by
+ * roughly 15px while the user scrolls. Recomputing a natural-height diagram for
+ * that jitter changes the note height and makes the scroll position jump.
+ */
+export const NATURAL_LAYOUT_WIDTH_TOLERANCE = 24;
 
 export function createInitialViewerState(): ViewerViewportState {
   return {
@@ -327,6 +333,16 @@ export function clampViewportScale(scale: number, fallback = 1): number {
     normalizePositive(scale, fallback),
     VIEWPORT_MIN_SCALE,
     VIEWPORT_MAX_SCALE
+  );
+}
+
+export function isNaturalLayoutWidthJitter(
+  previousWidth: number,
+  nextWidth: number
+): boolean {
+  return (
+    previousWidth > 0 &&
+    Math.abs(nextWidth - previousWidth) < NATURAL_LAYOUT_WIDTH_TOLERANCE
   );
 }
 

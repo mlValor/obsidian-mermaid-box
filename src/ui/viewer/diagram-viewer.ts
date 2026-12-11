@@ -2,6 +2,7 @@ import {
   calculateFitPageViewport,
   calculateMermaidDefaultViewport,
   createInitialViewerState,
+  isNaturalLayoutWidthJitter,
   VIEWPORT_MAX_SCALE,
   VIEWPORT_MIN_SCALE,
   type ViewerFitMode,
@@ -61,6 +62,12 @@ export interface DiagramViewerOptions {
   readonly actions?: DiagramViewerActions;
   readonly interaction?: DiagramViewerInteractionOptions;
   readonly layoutMode?: "natural" | "fill";
+  /**
+   * Intrinsic SVG size from a previous render of the same source. Live Preview
+   * uses it to reserve the final block height while Mermaid renders again after
+   * a widget remount, so CodeMirror does not see the block collapse and expand.
+   */
+  readonly initialContentSize?: ViewerContentSize;
   readonly onLayoutChange?: (state: ViewerViewportState) => void;
 }
 
@@ -117,6 +124,8 @@ export class DiagramViewer {
   private labels: DiagramViewerLabels;
   private animationFrame: number | null = null;
   private layoutSignature = "";
+  private appliedViewportWidth = 0;
+  private appliedContentSignature = "";
   private preservedViewForNextLayout: ViewerViewportState | null = null;
   private hasInteractiveContent = false;
   private toolbarExpanded = false;
@@ -124,6 +133,8 @@ export class DiagramViewer {
   private gridEnabled: boolean;
   private readonly interactionToggleVisible: boolean;
   private readonly layoutMode: "natural" | "fill";
+  private readonly placeholderContentSize: ViewerContentSize | null;
+  private placeholderPending: boolean;
   private destroyed = false;
 
   constructor(hostElement: HTMLElement, options: DiagramViewerOptions) {
@@ -134,6 +145,8 @@ export class DiagramViewer {
     this.interactionToggleVisible = options.interaction?.showToggle !== false;
     this.gridEnabled = options.interaction?.gridEnabledByDefault === true;
     this.layoutMode = options.layoutMode === "fill" ? "fill" : "natural";
+    this.placeholderContentSize = options.initialContentSize ?? null;
+    this.placeholderPending = this.placeholderContentSize !== null;
     this.rootElement = document.createElement("section");
     this.rootElement.className = "mermaid-box-viewer";
     this.rootElement.classList.toggle(
@@ -344,6 +357,7 @@ export class DiagramViewer {
     this.resizeObserver?.observe(this.viewportElement);
     this.resizeObserver?.observe(this.rootElement);
     this.refreshLayout();
+    this.applyPlaceholderContentSize();
   }
 
   get element(): HTMLElement {
@@ -364,6 +378,17 @@ export class DiagramViewer {
 
   get layoutState(): ViewerViewportState {
     return this.viewportController.layoutState;
+  }
+
+  get contentSize(): ViewerContentSize | null {
+    const state = this.viewportController.layoutState;
+    return state.contentWidth > 0 && state.contentHeight > 0
+      ? { width: state.contentWidth, height: state.contentHeight }
+      : null;
+  }
+
+  markRenderSettled(): void {
+    this.placeholderPending = false;
   }
 
   zoomIn(): void {
@@ -443,6 +468,8 @@ export class DiagramViewer {
 
   refreshLayout(): void {
     this.preservedViewForNextLayout = null;
+    this.appliedViewportWidth = 0;
+    this.appliedContentSignature = "";
     this.updateLayout(true);
   }
 
@@ -724,6 +751,9 @@ export class DiagramViewer {
     const viewportHeight = measurements.height;
     const content = readSvgContentSize(this.renderedElement);
     this.hasInteractiveContent = content !== null;
+    const contentSignature = content
+      ? `${content.width}:${content.height}`
+      : "message";
     const signature = content
       ? `${this.layoutMode}:${viewportWidth}:${viewportHeight}:${content.width}:${content.height}:svg`
       : `${this.layoutMode}:${viewportWidth}:${viewportHeight}:message`;
@@ -731,10 +761,37 @@ export class DiagramViewer {
     if (!force && signature === this.layoutSignature) {
       return;
     }
+    if (
+      !force &&
+      content !== null &&
+      this.appliedViewportWidth > 0 &&
+      viewportWidth < 80
+    ) {
+      // A transient zero-width measurement (hidden leaf, scroll remount, or
+      // folded section) must not collapse a tall diagram; collapsing it clamps
+      // the note scroll position to the end of the document.
+      return;
+    }
+    if (
+      !force &&
+      this.layoutMode === "natural" &&
+      content !== null &&
+      contentSignature === this.appliedContentSignature &&
+      isNaturalLayoutWidthJitter(this.appliedViewportWidth, viewportWidth)
+    ) {
+      // Keep the document-flow height stable for scrollbar and hover chrome
+      // jitter; a real resize accumulates well past the tolerance.
+      this.layoutSignature = signature;
+      return;
+    }
     this.layoutSignature = signature;
 
     if (!content) {
       this.preservedViewForNextLayout = null;
+      if (this.placeholderPending) {
+        this.layoutSignature = signature;
+        return;
+      }
       this.applyMessageLayout(viewportWidth);
       return;
     }
@@ -770,12 +827,37 @@ export class DiagramViewer {
           }
         : layout.state;
     this.preservedViewForNextLayout = null;
+    this.appliedViewportWidth = viewportWidth;
+    this.appliedContentSignature = contentSignature;
     this.rootElement.dataset.fitMode = nextState.fitMode;
     this.viewportController.setEnabled(true);
     this.viewportController.setLayoutState(nextState);
   }
 
+  private applyPlaceholderContentSize(): void {
+    const content = this.placeholderContentSize;
+    if (!content || content.width <= 0 || content.height <= 0) {
+      return;
+    }
+
+    const viewportWidth =
+      this.viewportElement.clientWidth || this.rootElement.clientWidth;
+    if (viewportWidth < 80) {
+      return;
+    }
+    const layout = calculateMermaidDefaultViewport(content, viewportWidth);
+    this.renderedElement.classList.remove("is-message");
+    this.renderedElement.style.width = `${content.width}px`;
+    this.renderedElement.style.height = `${content.height}px`;
+    if (this.layoutMode === "fill") {
+      return;
+    }
+    this.viewportElement.style.height = `${layout.state.viewportHeight}px`;
+  }
+
   private applyMessageLayout(viewportWidth: number): void {
+    this.appliedViewportWidth = viewportWidth;
+    this.appliedContentSignature = "message";
     this.renderedElement.classList.add("is-message");
     this.renderedElement.style.removeProperty("width");
     this.renderedElement.style.removeProperty("height");

@@ -776,7 +776,9 @@ export class ViewportController {
       this.renderedElement.style.transform =
         `translate(${this.state.translateX}px, ${this.state.translateY}px) ` +
         `scale(${scale * 1.000001})`;
-      this.renderedElement.getBoundingClientRect();
+      // Avoid a synchronous layout flush here. Reading view may still be
+      // settling its smooth wheel scroll; forcing layout at this point makes
+      // the note snap to a different scroll position when the wheel stops.
       window.requestAnimationFrame(() => {
         if (!this.destroyed) {
           this.applyTransform();

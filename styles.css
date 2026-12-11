@@ -2,6 +2,19 @@
   min-width: 0;
 }
 
+/*
+ * A tall diagram can span several screens. If Chromium selects a node inside
+ * it as the scroll anchor, scrollbar/measure adjustments near the block edges
+ * can snap the note to the opposite end of the diagram. Keep the whole viewer
+ * out of anchor selection; surrounding Markdown remains the anchor.
+ */
+.mermaid-box-reading-host,
+.mermaid-box-live-host,
+.mermaid-box-viewer,
+.mermaid-box-rendered {
+  overflow-anchor: none;
+}
+
 .mermaid-box-rendered,
 .mermaid-box-live-host {
   box-sizing: border-box;
@@ -17,6 +30,19 @@
   margin: 0;
   overflow: visible;
   text-align: initial;
+}
+
+/*
+ * First render in Live Preview keeps Obsidian's native output as the height
+ * owner. The hidden absolute host can finish rendering without adding a second
+ * block height; the host becomes static in the same task that hides the native
+ * output.
+ */
+.mermaid-box-live-host.is-preparing {
+  position: absolute;
+  inset: 0;
+  visibility: hidden;
+  pointer-events: none;
 }
 
 .mermaid-box-live-host > .mermaid-box-viewer {

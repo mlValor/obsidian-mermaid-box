@@ -6,9 +6,22 @@ import { parseMermaidSvg } from "./svg";
 
 export interface MermaidDiagramRendererOptions {
   readonly getConfig: () => MermaidConfig;
+  /**
+   * Identifies one block's render inputs (source plus theme/typography).
+   * Cache hits reuse the official Mermaid output after a widget remount.
+   */
+  readonly getCacheKey?: (source: string) => string;
   readonly getStrings: () => PluginStrings;
   readonly version: string;
 }
+
+interface CachedRender {
+  readonly svg: string;
+  readonly bindFunctions?: (element: HTMLElement) => void;
+}
+
+const RENDER_CACHE_LIMIT = 24;
+const renderCache = new Map<string, CachedRender>();
 
 /**
  * Host-neutral Mermaid SVG renderer. Platform adapters provide configuration
@@ -52,6 +65,24 @@ export class MermaidDiagramRenderer {
       return;
     }
 
+    const cacheKey = this.options.getCacheKey?.(this.source);
+    if (cacheKey) {
+      const cached = takeCachedRender(cacheKey);
+      if (cached) {
+        try {
+          const svg = parseMermaidSvg(cached.svg);
+          svg.setAttribute("data-mermaid-box-version", this.options.version);
+          this.element.dataset.mermaidBoxVersion = this.options.version;
+          this.element.replaceChildren(svg);
+          this.element.classList.remove("mermaid-box-error");
+          cached.bindFunctions?.(this.element);
+          return;
+        } catch (error) {
+          console.warn("MermaidBox: cached SVG could not be reused.", error);
+        }
+      }
+    }
+
     try {
       const result = await renderMermaidSvg(
         this.source.trim(),
@@ -68,6 +99,9 @@ export class MermaidDiagramRenderer {
       this.element.replaceChildren(svg);
       this.element.classList.remove("mermaid-box-error");
       result.bindFunctions?.(this.element);
+      if (cacheKey) {
+        rememberCachedRender(cacheKey, result);
+      }
     } catch (error) {
       if (version !== this.renderVersion || this.destroyed) {
         return;
@@ -87,6 +121,28 @@ export class MermaidDiagramRenderer {
     this.destroyed = true;
     this.renderVersion++;
     this.element.replaceChildren();
+  }
+}
+
+function takeCachedRender(key: string): CachedRender | null {
+  const cached = renderCache.get(key);
+  if (!cached) {
+    return null;
+  }
+  renderCache.delete(key);
+  renderCache.set(key, cached);
+  return cached;
+}
+
+function rememberCachedRender(key: string, render: CachedRender): void {
+  renderCache.delete(key);
+  renderCache.set(key, render);
+  while (renderCache.size > RENDER_CACHE_LIMIT) {
+    const oldest = renderCache.keys().next().value;
+    if (oldest === undefined) {
+      break;
+    }
+    renderCache.delete(oldest);
   }
 }
 

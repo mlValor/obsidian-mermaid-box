@@ -10,6 +10,7 @@ import {
   type DiagramViewerActions,
   type DiagramViewerLabels
 } from "../../ui/viewer/diagram-viewer";
+import type { ViewerContentSize } from "../../ui/viewer/viewer-state";
 import {
   createExportFileName
 } from "../../ui/export/file-name";
@@ -26,6 +27,8 @@ import {
   canOpenVisualEditor,
   VisualEditorWorkspace
 } from "../../ui/visual-editor/workspace";
+
+let nextSurfaceCacheScope = 1;
 
 export interface ObsidianDiagramSurfaceOptions {
   readonly source: string;
@@ -49,6 +52,9 @@ export interface ObsidianDiagramSurfaceOptions {
   readonly showInteractionToggle?: boolean;
   readonly gridEnabledByDefault?: boolean;
   readonly viewerLayoutMode?: "natural" | "fill";
+  readonly initialContentSize?: ViewerContentSize;
+  /** Stable per-host identity so cached SVG is reused only within one pane. */
+  readonly cacheScope?: string;
   readonly editorEnabled?: boolean;
   readonly autoEnterEdit?: boolean;
 }
@@ -68,6 +74,12 @@ export class ObsidianDiagramSurface {
   constructor(hostElement: HTMLElement, options: ObsidianDiagramSurfaceOptions) {
     this.options = options;
     this.currentSource = options.source;
+    const cacheBlock = options.getBlockLocation();
+    const cacheScope =
+      options.cacheScope ??
+      (cacheBlock && (cacheBlock.blockFrom > 0 || cacheBlock.sourceFrom > 0)
+        ? `${cacheBlock.filePath}:${cacheBlock.blockFrom}`
+        : `surface-${nextSurfaceCacheScope++}`);
     this.viewer = new DiagramViewer(hostElement, {
       labels: createViewerLabels(getStrings(options.getLanguage())),
       actions: this.createActions(),
@@ -76,13 +88,15 @@ export class ObsidianDiagramSurface {
         showToggle: options.showInteractionToggle,
         gridEnabledByDefault: options.gridEnabledByDefault
       },
-      layoutMode: options.viewerLayoutMode
+      layoutMode: options.viewerLayoutMode,
+      initialContentSize: options.initialContentSize
     });
     this.renderer = new OfficialMermaidRenderer(
       this.viewer.rendered,
       this.currentSource,
       options.getLanguage,
-      options.getColorTheme
+      options.getColorTheme,
+      cacheScope
     );
     if (
       options.editorEnabled &&
@@ -145,6 +159,7 @@ export class ObsidianDiagramSurface {
       this.viewer.preserveViewForNextLayout(previousView);
     }
     await this.renderer.refresh();
+    this.viewer.markRenderSettled();
     if (!this.destroyed) {
       if (previousView.contentWidth > 0 && previousView.contentHeight > 0) {
         this.viewer.refreshLayoutPreservingView(previousView);
@@ -172,6 +187,10 @@ export class ObsidianDiagramSurface {
       this.editorWorkspace?.requestHostClose(onAllowClose) ??
       false
     );
+  }
+
+  getRenderedContentSize(): ViewerContentSize | null {
+    return this.viewer.contentSize;
   }
 
   private createActions(): DiagramViewerActions {
@@ -388,6 +407,7 @@ export class ObsidianDiagramSurface {
       this.viewer.preserveViewForNextLayout(previousView);
     }
     await this.renderer.refresh();
+    this.viewer.markRenderSettled();
     if (!this.destroyed) {
       if (previousView.contentWidth > 0 && previousView.contentHeight > 0) {
         this.viewer.refreshLayoutPreservingView(previousView);

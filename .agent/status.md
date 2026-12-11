@@ -29,6 +29,35 @@
 - 新增 `AGENTS.md` 第 13 节 Obsidian Community Review 强制门槛。
 - README 增加完整简体中文版本，并保留中英文切换入口。
 
+## 2026-12-11 阅读视图保存与滚动稳定性修复
+
+- 阅读视图 Mermaid source 现在与实时预览一样移除末尾结构换行，修复
+  Visual Mode 保存被误判为 `source_changed`。
+- Reading view 的 `getSectionInfo()` 缺失或跨多个代码块时，宿主会从笔记文本
+  唯一匹配 fenced block，再打开放大视图或源码编辑器。
+- 自然高度画布忽略 24px 以内的宽度抖动，避免 Obsidian 滚动条/悬停 chrome
+  触发高度重算和页面跳位。
+- 滚轮缩放重绘移除同步 `getBoundingClientRect()`；Live Preview 在异步渲染后
+  调用 `EditorView.requestMeasure()`。
+- 超长画布不再参与浏览器滚动锚点选择；瞬时近零宽度测量不会让画布高度塌缩。
+- 自动验证：`npm run test:core`、`tsc --noEmit`、`npm run build`、
+  `npm run test:mermaid`、`git diff --check` 均通过。
+- 未验证：真实 Obsidian 长笔记滚轮停止跳位、阅读视图编辑保存后的最终人工复测。
+
+## 0.3.2 进行中
+
+- 目标：修复 Live Preview（编辑模式）滚动跳变与滚动卡顿；阅读模式保持现状。
+- Live Preview 为每个源码缓存 SVG 内在尺寸，widget 重挂载时预留最终高度，
+  避免 CodeMirror 在异步 Mermaid 渲染后修正滚动位置。
+- 按编辑器实例、block 偏移、主题签名和源码缓存官方 Mermaid SVG，重挂载不再重复渲染。
+- 移除 `viewportChanged` / `docViewUpdate` 的逐帧扫描；仅在文档、DOM 或显式刷新时扫描。
+- DOM 接管改在 microtask 中、绘制前完成；首次渲染期间 host 绝对定位且不可见，
+  由 native 输出独占高度，完成后再单帧切换，避免双高度叠加和渲染闪烁。
+- `package.json`、`manifest.json`、`versions.json` 已推进到 `0.3.2`，未创建 tag。
+- 自动验证：`npm run build`、`test:core`、`test:mermaid`、`test:visual-editor`、
+  `test:review`、`test:release`、`git diff --check` 通过。
+- 待验证：真实 Obsidian 编辑模式中键滚动、长画布上下往返和滚动帧率。
+
 ## 0.3.0 目标
 
 在不改变普通 Mermaid 查看、平移和缩放体验的前提下，让用户从 Visual Mode

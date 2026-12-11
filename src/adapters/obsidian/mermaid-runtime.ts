@@ -30,10 +30,15 @@ export class OfficialMermaidRenderer {
     element: HTMLElement,
     source: string,
     getLanguage: () => LanguageSetting,
-    getColorTheme: () => DiagramColorTheme
+    getColorTheme: () => DiagramColorTheme,
+    cacheScope = ""
   ) {
     this.renderer = new MermaidDiagramRenderer(element, source, {
       getConfig: () => readMermaidConfig(getColorTheme()),
+      getCacheKey: (currentSource) =>
+        `${cacheScope}\u0000${readMermaidConfigSignature(
+          getColorTheme()
+        )}\u0000${currentSource}`,
       getStrings: () => getStrings(getLanguage()),
       version: MERMAID_VERSION
     });
@@ -62,6 +67,15 @@ function readMermaidConfig(colorTheme: DiagramColorTheme): MermaidConfig {
     fontFamily: readCssFontFamily(),
     palette
   });
+}
+
+function readMermaidConfigSignature(colorTheme: DiagramColorTheme): string {
+  const dark = document.body.classList.contains("theme-dark");
+  const fontFamily = readCssFontFamily();
+  if (colorTheme === "obsidian") {
+    return `obsidian:${dark}:${fontFamily}:${readObsidianPalette(dark).signature}`;
+  }
+  return `${colorTheme}:${dark}:${fontFamily}`;
 }
 
 interface ObsidianPalette extends ObsidianPaletteSnapshot {

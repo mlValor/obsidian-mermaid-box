@@ -126,6 +126,63 @@ export function createMermaidBlockRevision(
   return `fnv1a:${hashString(`${location.filePath}\u0000${source}`)}`;
 }
 
+/**
+ * Resolves a fenced Mermaid block by its exact normalized source. Reading view
+ * cannot always resolve section line numbers, so the host falls back to this
+ * unique source match before opening an editor or save transaction.
+ */
+export function locateMermaidBlockBySource(
+  documentText: string,
+  source: string,
+  filePath: string,
+  lineOffset = 0
+): MermaidBlockLocateResult {
+  const normalizedSource =
+    readMermaidSourceSlice(source, 0, source.length).text;
+  const matches = scanMermaidBlocks(documentText).filter(
+    (candidate) => candidate.source === normalizedSource
+  );
+
+  if (matches.length === 1) {
+    const candidate = matches[0];
+    if (candidate) {
+      return {
+        ok: true,
+        located: {
+          block: {
+            ...candidate.block,
+            filePath,
+            lineStart:
+              candidate.block.lineStart === undefined
+                ? undefined
+                : candidate.block.lineStart + lineOffset,
+            lineEnd:
+              candidate.block.lineEnd === undefined
+                ? undefined
+                : candidate.block.lineEnd + lineOffset
+          },
+          source: candidate.source
+        }
+      };
+    }
+  }
+
+  if (matches.length > 1) {
+    return {
+      ok: false,
+      code: "ambiguous_block",
+      message:
+        "More than one Mermaid block in the note has the same source text."
+    };
+  }
+
+  return {
+    ok: false,
+    code: "block_not_found",
+    message: "No Mermaid block in the note matches the rendered source."
+  };
+}
+
 function scanMermaidBlocks(documentText: string): readonly LocatedMermaidBlock[] {
   const lines = scanLines(documentText);
   const blocks: LocatedMermaidBlock[] = [];

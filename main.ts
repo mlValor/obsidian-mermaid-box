@@ -7,6 +7,7 @@ import {
   Plugin,
   PluginSettingTab,
   Setting,
+  TFile,
   WorkspaceLeaf
 } from "obsidian";
 import { getStrings, type LanguageSetting } from "./i18n";
@@ -15,7 +16,10 @@ import { MERMAID_VERSION } from "./src/adapters/obsidian/mermaid-runtime";
 import { ObsidianHostActions } from "./src/adapters/obsidian/host-actions";
 import { ObsidianVisualEditorSaveService } from "./src/adapters/obsidian/visual-editor-save";
 import { VisualModeModal } from "./src/adapters/obsidian/visual-mode-modal";
-import { locateMermaidBlock } from "./src/core/visual-editor/block-location";
+import {
+  locateMermaidBlock,
+  locateMermaidBlockBySource
+} from "./src/core/visual-editor/block-location";
 import {
   renderMermaidReadingBlocks,
   type ReadingDiagramBlock
@@ -295,9 +299,15 @@ export default class MermaidBoxPlugin extends Plugin {
 
     let block = request.block;
     if (request.source !== undefined) {
+      block = await this.resolveMermaidBlockLocation(
+        request.block,
+        request.source
+      );
+    }
+    if (request.source !== undefined) {
       const located = locateMermaidBlock(
         view.editor.getValue(),
-        request.block,
+        block,
         request.source
       );
       if (located.ok) {
@@ -328,8 +338,12 @@ export default class MermaidBoxPlugin extends Plugin {
       );
     }
 
+    const block = await this.resolveMermaidBlockLocation(
+      request.block,
+      request.source
+    );
     const modal = new VisualModeModal(this.app, {
-      request,
+      request: { ...request, block },
       host: this.getHostActions(),
       getLanguage: () => this.getMermaidLanguage(),
       getColorTheme: () => this.getDiagramColorTheme(),
@@ -389,6 +403,47 @@ export default class MermaidBoxPlugin extends Plugin {
     }
 
     return null;
+  }
+
+  /**
+   * Reading view section metadata can be missing or span several blocks. Resolve
+   * the concrete fenced block before opening any editor so the save transaction
+   * starts from a usable line or offset range.
+   */
+  private async resolveMermaidBlockLocation(
+    block: MermaidBlockLocation,
+    source: string
+  ): Promise<MermaidBlockLocation> {
+    if (!block.filePath) {
+      return block;
+    }
+
+    let text: string | null = null;
+    const leaf = this.findMarkdownLeaf(block.filePath);
+    if (leaf?.view instanceof MarkdownView) {
+      text = leaf.view.editor.getValue();
+    } else {
+      const file = this.app.vault.getAbstractFileByPath(block.filePath);
+      if (file instanceof TFile) {
+        try {
+          text = await this.app.vault.cachedRead(file);
+        } catch {
+          text = null;
+        }
+      }
+    }
+
+    if (text === null) {
+      return block;
+    }
+
+    const direct = locateMermaidBlock(text, block, source);
+    if (direct.ok) {
+      return direct.located.block;
+    }
+
+    const bySource = locateMermaidBlockBySource(text, source, block.filePath);
+    return bySource.ok ? bySource.located.block : block;
   }
 
   private showStatusNotice(): void {

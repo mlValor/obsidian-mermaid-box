@@ -6,6 +6,8 @@ import {
 import type { LanguageSetting } from "../../core/i18n";
 import type { DiagramColorTheme } from "../../core/renderer";
 import type { HostActions, MermaidBlockLocation } from "../../types/host";
+import { createMermaidSourceSlice } from "../../core/visual-editor/fenced-source";
+import { locateMermaidBlockBySource } from "../../core/visual-editor/block-location";
 import { createDiagramBaseName } from "./diagram-file-name";
 import { ObsidianDiagramSurface } from "./diagram-surface";
 
@@ -46,7 +48,12 @@ export function renderMermaidReadingBlocks(
       continue;
     }
 
-    const source = codeBlock.textContent ?? "";
+    const rawSource = codeBlock.textContent ?? "";
+    const source = createMermaidSourceSlice(
+      rawSource,
+      0,
+      rawSource.length
+    ).text;
     const section = context.getSectionInfo(codeBlock);
     const blockLocation = createReadingBlockLocation(
       context.sourcePath,
@@ -122,9 +129,36 @@ function createReadingBlockLocation(
   filePath: string,
   source: string,
   section: MarkdownSectionInformation | null
-): MermaidBlockLocation | null {
+): MermaidBlockLocation {
   if (!section) {
-    return null;
+    // Reading view can omit section metadata. Keep a usable placeholder so the
+    // host can still resolve the block from the note text when Visual Mode or
+    // the source editor is opened.
+    return {
+      filePath,
+      blockFrom: 0,
+      blockTo: 0,
+      sourceFrom: 0,
+      sourceTo: source.length
+    };
+  }
+
+  const located = locateMermaidBlockBySource(
+    section.text,
+    source,
+    filePath,
+    section.lineStart
+  );
+  if (located.ok) {
+    return {
+      filePath,
+      blockFrom: 0,
+      blockTo: 0,
+      sourceFrom: 0,
+      sourceTo: source.length,
+      lineStart: located.located.block.lineStart,
+      lineEnd: located.located.block.lineEnd
+    };
   }
 
   return {
