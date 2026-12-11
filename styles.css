@@ -328,6 +328,18 @@ body .cm-embed-block.mermaid-box-live-guard > .embed-actions {
   border-bottom: 0;
 }
 
+/* The toolbar paints its own background; without matching top corners it
+ * leaks square white nubs outside the viewer's rounded border. */
+.mermaid-box-viewer > .mermaid-box-viewer-toolbar:not([hidden]) {
+  border-radius: calc(var(--radius-m, 8px) - 1px)
+    calc(var(--radius-m, 8px) - 1px) 0 0;
+}
+
+.mermaid-box-viewer > .mermaid-box-viewer-footer:not([hidden]) {
+  border-radius: 0 0 calc(var(--radius-m, 8px) - 1px)
+    calc(var(--radius-m, 8px) - 1px);
+}
+
 .mermaid-box-viewer-footer:not([hidden]) {
   border-top: 1px solid var(--background-modifier-border, #cbd5e1);
 }
@@ -456,7 +468,7 @@ body .cm-embed-block.mermaid-box-live-guard > .embed-actions {
   align-items: center;
   min-height: 2.5rem;
   padding: 0.25rem 0.4rem;
-  background: var(--background-primary, #ffffff);
+  background: transparent;
   cursor: default;
   user-select: none;
 }
