@@ -2,8 +2,9 @@
 
 ## 发布基线
 
-- 最新稳定版本：`0.3.1`（Obsidian 审核修复 patch）
+- 最新稳定版本：`0.4`（manifest/tag 为 `0.4.0`）
 - Git 对象格式：`sha1`（2026-12-09 从 SHA-256 迁移）
+- `0.4.0` Release：https://github.com/mlValor/obsidian-mermaid-box/releases/tag/0.4.0
 - `0.3.1` 标签提交：`4ea7ee0`
 - `0.3.1` Release：https://github.com/mlValor/obsidian-mermaid-box/releases/tag/0.3.1
 - 上一个稳定版本：`0.3.0`，提交 `19dcd31`
@@ -12,12 +13,12 @@
 - 历史稳定版本：`0.1.0`，提交 `44073ff`，标签不可移动
 - 旧 SHA-256 仓库归档：`mlValor/obsidian-mermaid-box-sha256-archive`
 - 当前分支：`main`
-- 当前状态：`0.3.1` 已发布；0.4.0 自定义外观实现已完成并提交 `main`，待发布
+- 当前状态：`0.4.0` 已发布，包含自定义外观、vault CSS 覆盖与固定特异性级联修复
 
-## 0.4.0 自定义外观（实现完成，已提交 main；未发布）
+## 0.4.0 自定义外观（已发布）
 
-- manifest/package 版本仍为 `0.3.2`；0.4.0 功能改动已提交到 `main`，版本号推进、
-  tag 与 GitHub Release 留待发布任务。
+- `package.json`、`package-lock.json`、`manifest.json`、`versions.json` 一致为
+  `0.4.0`；Git tag / GitHub Release 使用 `0.4.0`，产品里程碑为 `0.4`。
 - 新增基础样式覆盖、多个 vault CSS 文件、进阶 CSS、文件启停/排序/删除和
   200 ms 热重载。
 - 所有自定义 CSS 统一限定在 `.mermaid-box-viewer`；禁止 `@import`、网络 URL、
@@ -27,24 +28,25 @@
 - `gridDefault` 只更新未被用户手动切换的文档 viewer；放大 Visual Mode 保持原有
   默认开启。
 - 0.4.0 不实现 SVG/PNG 导出 CSS 内联；设置页和 README 已说明预览/导出差异。
-- 验收反馈修正（2026-12-17）：Mermaid 12.4 内嵌 SVG `<style>` 的 `#id`
-  选择器会压过 class 作用域；导入 SVG 时把选择器位置的 `#id` 改写为
-  `:where(#id)[id]`，保留按图隔离并降为 class 级特异性，同时仍高于 Obsidian
-  默认规则、低于自定义视图作用域，并补齐 `.labelBkg`、箭头
-  polygon/circle/rect 等选择器。此前整体包进 `@layer mermaid-box-base` 的方案
-  会使 Obsidian `.markdown-rendered p` 外边距压过 Mermaid 标签重置并裁切文字，
-  已撤销。真实 Chromium 配合 Obsidian 1.15.1 `app.css` 已验证标签外边距恢复
-  0px、主连线/箭头/透明与自定义标签背景生效且不影响 viewer 外 DOM。节点边框色
-  与节点文字色按反馈暂不调整。
-- 自动验证（2026-12-17 复核）：`npm run build`、`test:core`、`test:mermaid`、
-  `test:visual-editor`、`test:release`、`test:review`、`git diff --check` 通过。
+- 验收反馈修正（2026-12-17）：Mermaid 12.4 内嵌 SVG `<style>` 的 `#id` 及
+  `data-look="neo"`、cluster 等高特异性规则会压过自定义作用域。导入 SVG 时把
+  每个选择器重写为固定 `(0,2,0)`：`:where(<原 ID 前缀>)[id][id] :where(<剩余选择器>)`；
+  基础覆盖逐条生成 `&.mermaid-box-viewer :where(<目标选择器>)`，固定为 `(0,3,0)`，
+  使后续 CSS 文件和进阶 CSS 按列表顺序稳定覆盖。此前整体包进
+  `@layer mermaid-box-base` 的方案会使 Obsidian `.markdown-rendered p` 外边距
+  压过 Mermaid 标签重置并裁切文字，已撤销。真实 Chromium 配合 Obsidian 1.15.1
+  `app.css` 的最终验收 62/62 通过，全部 11 种图型的 CSSOM 选择器均已改写；
+  标签外边距 0px、主连线/箭头/透明与自定义标签背景生效且不污染 viewer 外 DOM。
+- 自动验证（2026-12-17 发布复跑）：`npm run build`、`test:core`、`test:mermaid`、
+  `test:visual-editor`、`test:release`、`test:review`、`git diff --check` 全部通过。
 - `test:mermaid` 当前为 59/59 valid、4/4 expected-invalid。
-- 当前 `main.js` 为 5,898,768 bytes，约 5.90 MB，仍高于 Obsidian Sync 5 MB
+- 当前 `main.js` 为 5,901,246 bytes，约 5.90 MB，仍高于 Obsidian Sync 5 MB
   警告阈值。
-- 真实宿主验收：2026-12-17 用户确认修复后的连线/箭头/标签底板与标签排版可接受；
-  两个测试 vault 已同步相同构建产物。
-- 发布前仍建议补验：完整明暗主题与多图型矩阵、文件监听、重命名/删除恢复、
-  颜色选择器、移动端、窄窗格、插件卸载清理和导出差异。
+- 真实宿主验收：2026-12-17 用户确认连线/箭头/标签底板与标签排版可接受；
+  Chromium 验收覆盖明暗主题、多文件/非法来源、热更新不重布局、11 种图型矩阵、
+  viewer 外 DOM 隔离和标签排版；最终构建将同步到用户测试 vault。
+- 仍需人工补验的宿主项：窄窗格/移动端视觉、文件监听 UI 反馈、颜色选择器保存、
+  插件卸载后的实际界面清理和 SVG/PNG 导出差异。
 
 ## 0.3.1 审核修复
 
