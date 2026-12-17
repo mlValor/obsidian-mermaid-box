@@ -378,15 +378,32 @@ function testAppearanceCss(): void {
     gridDefault: false
   };
   const basicCss = composeBasicAppearanceCss(basic);
-  assert.match(basicCss, /\.edgeLabel rect/);
-  assert.match(basicCss, /\.edgeLabel \.labelBkg/);
+  assert.match(
+    basicCss,
+    /&\.mermaid-box-viewer :where\(\.edgeLabel rect\)/
+  );
+  assert.match(
+    basicCss,
+    /&\.mermaid-box-viewer :where\(\.edgeLabel \.labelBkg\)/
+  );
+  assert.match(
+    basicCss,
+    /&\.mermaid-box-viewer :where\(\.edgeLabel rect\) \{[^}]*fill: transparent;/
+  );
+  assert.match(
+    basicCss,
+    /&\.mermaid-box-viewer :where\(\.edgeLabel \.labelBkg\) \{[^}]*background-color: transparent;/
+  );
+  assert.doesNotMatch(basicCss, /:where\([^)]*\),/);
   assert.match(basicCss, /fill: transparent/);
   assert.match(basicCss, /background-color: transparent/);
   assert.match(basicCss, /stroke: #112233/);
-  assert.match(basicCss, /\.flowchart-link/);
-  assert.match(basicCss, /\.edgePaths path/);
-  assert.match(basicCss, /\.arrowMarkerPath/);
-  assert.match(basicCss, /\.marker polygon/);
+  assert.match(
+    basicCss,
+    /:where\(\.edgePaths path\) \{[^}]*stroke: #112233;/
+  );
+  assert.match(basicCss, /:where\(\.arrowMarkerPath\)/);
+  assert.match(basicCss, /:where\(\.marker polygon\)/);
   assert.match(basicCss, /stroke: #445566/);
   assert.match(basicCss, /font-size: 16px/);
   assert.doesNotMatch(basicCss, /!important/);
@@ -396,7 +413,10 @@ function testAppearanceCss(): void {
     edgeLabelBackground: "custom",
     edgeLabelBackgroundColor: "#abcdef"
   });
-  assert.match(customLabelCss, /\.edgeLabel \.labelBkg/);
+  assert.match(
+    customLabelCss,
+    /:where\(\.edgeLabel \.labelBkg\)/
+  );
   assert.match(customLabelCss, /background-color: #abcdef/);
   assert.match(customLabelCss, /fill: #abcdef/);
   assert.doesNotMatch(customLabelCss, /transparent/);
@@ -560,7 +580,7 @@ function testMermaidSvgSelectorSpecificityDemotion(): void {
   const svg = parseMermaidSvg(
     [
       '<svg xmlns="http://www.w3.org/2000/svg" id="diagram" viewBox="0 0 100 60">',
-      "<style>#diagram{font-size:14px;}#diagram .flowchart-link{stroke:#ff0000;}#diagram .labelBkg,#diagram p{background-color:#00ff00;filter:url(#diagram-drop-shadow);}@keyframes dash{to{stroke-dashoffset:0;}}</style>",
+      '<style>#diagram{font-size:14px;}#diagram .flowchart-link{stroke:#ff0000;}#diagram .labelBkg,#diagram p{background-color:#00ff00;filter:url(#diagram-drop-shadow);}#diagram[data-look="neo"][data-color-id="color-0"].cluster:not(.swimlane)>rect{stroke:#112233;}@keyframes dash{to{stroke-dashoffset:0;}}</style>',
       '<g class="edgePaths"><path class="flowchart-link"/></g>',
       "</svg>"
     ].join("")
@@ -572,24 +592,29 @@ function testMermaidSvgSelectorSpecificityDemotion(): void {
   assert.doesNotMatch(demotedCss, /\.mermaid-box-viewer/);
   assert.match(
     demotedCss,
-    /^:where\(#diagram\)\[id\]\{font-size:14px;\}/
+    /^:where\(#diagram\)\[id\]\[id\]\{font-size:14px;\}/
   );
   assert.match(
     demotedCss,
-    /:where\(#diagram\)\[id\] \.flowchart-link\{stroke:#ff0000;\}/
+    /:where\(#diagram\)\[id\]\[id\] :where\(\.flowchart-link\)\{stroke:#ff0000;\}/
   );
   assert.match(
     demotedCss,
-    /:where\(#diagram\)\[id\] \.labelBkg,:where\(#diagram\)\[id\] p\{/
+    /:where\(#diagram\)\[id\]\[id\] :where\(\.labelBkg\), :where\(#diagram\)\[id\]\[id\] :where\(p\)\{/
+  );
+  assert.match(
+    demotedCss,
+    /:where\(#diagram\[data-look="neo"\]\[data-color-id="color-0"\]\.cluster:not\(\.swimlane\)\)\[id\]\[id\] > :where\(rect\)\{stroke:#112233;\}/
   );
   assert.match(demotedCss, /filter:url\(#diagram-drop-shadow\)/);
   assert.match(
     demotedCss,
     /@keyframes dash\{to\{stroke-dashoffset:0;\}\}/
   );
-  const selectorCount = (demotedCss.match(/:where\(#diagram\)\[id\]/g) ?? [])
-    .length;
-  assert.equal(selectorCount, 4);
+  const selectorCount = (
+    demotedCss.match(/:where\(#diagram/g) ?? []
+  ).length;
+  assert.equal(selectorCount, 5);
 
   const serialized = new XMLSerializer().serializeToString(svg);
   const reparsed = parseMermaidSvg(serialized);
@@ -597,7 +622,7 @@ function testMermaidSvgSelectorSpecificityDemotion(): void {
   assert.ok(reparsedStyle);
   const reparsedCss = reparsedStyle.textContent ?? "";
   assert.equal(
-    (reparsedCss.match(/:where\(#diagram\)\[id\]/g) ?? []).length,
+    (reparsedCss.match(/:where\(#diagram/g) ?? []).length,
     selectorCount
   );
   assert.doesNotMatch(reparsedCss, /:where\(:where/);

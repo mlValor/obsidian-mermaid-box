@@ -19,11 +19,15 @@ MermaidBox 使用插件打包的官方 Mermaid 渲染器。用户需要调整连
   `.mermaid-box-viewer.mermaid-box-viewer` 作用域内。
 - Mermaid 12.4 生成的 SVG 内嵌 `<style>` 使用带图 ID 的选择器（如
   `#diagram .flowchart-link`），class 作用域的特异性不足以覆盖。导入 SVG 时把
-  这些直接 `<style>` 中选择器位置的 `#diagram` 改写为 `:where(#diagram)[id]`：
-  `:where()` 保留按图隔离并去除 ID 特异性，`[id]` 补回一层 class 级权重。
-  Mermaid 规则因此仍高于 Obsidian 默认规则（如 `.markdown-rendered p`，同等
-  特异性下内嵌样式靠后），而 `.mermaid-box-viewer.mermaid-box-viewer` 作用域内
-  的自定义 CSS 再高一层，无需生成 `!important`，也不改写用户选择器。
+  每个直接 `<style>` 选择器重写为固定 `(0, 2, 0)` 特异性：
+  `:where(<原 ID 前缀>)[id][id] :where(<剩余选择器>)`。`:where()` 保留按图隔离
+  并去除 Mermaid 内部高特异性规则（含 `data-look="neo"` 和 cluster 规则）的
+  权重，两个 `[id]` 补回固定两层属性权重。
+- 基础覆盖统一生成 `&.mermaid-box-viewer :where(<目标选择器>)`，在作用域内固定
+  为 `(0, 3, 0)`，不因元素、后代或混合选择器列表抬高特异性；CSS 文件和进阶
+  CSS 保持各自原始特异性并按列表顺序追加，因此单类用户规则与基础覆盖同级且
+  更靠后，可直接覆盖主连线、箭头和标签底板。全链路不生成 `!important`，也不
+  改写用户选择器。
 - CSS 文件通过 `vault.adapter` 读取，使用 vault 相对路径；拒绝绝对路径、URL、
   `..` 和非 `.css` 扩展名。
 - 安全策略为整源拒绝：命中 `@import`、`url()`、网络图片函数、`expression()`、
@@ -68,10 +72,10 @@ MermaidBox 使用插件打包的官方 Mermaid 渲染器。用户需要调整连
 - 测试影响：需要覆盖安全 bypass、级联顺序、大小限制、样式节点单例、grid
   override、渲染配置语义、Mermaid SVG 选择器特异性降级与幂等性以及连线/箭头/
   标签底板覆盖。
-- 兼容性影响：Mermaid 内嵌样式从 ID 级降为“一层 class + 内部选择器”，仍高于
-  Obsidian 内置默认规则（`app.css` 中相关规则最高为 `.markdown-rendered p`；
-  同等特异性下内嵌样式靠后胜出）。改写后的导出 SVG 只依赖自身 `id` 属性，
-  不依赖 viewer 祖先，仍可独立渲染。
+- 兼容性影响：Mermaid 内嵌样式的所有选择器统一为 `(0, 2, 0)`，仍高于
+  Obsidian 内置默认规则；基础覆盖统一为 `(0, 3, 0)`，单类文件/进阶规则与之
+  同级并靠后胜出，更具体选择器按原始特异性生效。改写后的导出 SVG 只依赖自身
+  `id` 属性，不依赖 viewer 祖先，仍可独立渲染。
 - 验收教训（2026-12-17）：最初把 Mermaid 内嵌样式整体包进
   `@layer mermaid-box-base`，导致 Obsidian 的 unlayered `.markdown-rendered p`
   外边距规则压过 Mermaid 的 `p { margin: 0 }`，`foreignObject` 标签文字被裁切。

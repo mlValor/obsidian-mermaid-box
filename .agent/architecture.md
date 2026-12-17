@@ -35,13 +35,17 @@ Chromium 的 CSS nesting 限定到 viewer 后代，不污染 Obsidian 其他 DOM
 `&` 指向 viewer 自身，宿主条件选择器写作 `.theme-dark &`。用户内容只经
 `style.textContent` 写入，不经过 `innerHTML`、`eval` 或动态函数。
 Mermaid 12.4 生成的 SVG 内嵌样式使用 `#diagram-id .class` 选择器，单靠 class
-作用域无法覆盖。`parseMermaidSvg()` 在导入 SVG 时把其直接 `<style>` 中的图表
-ID 选择器改写为 `:where(#diagram-id)[id]`：`:where()` 保留按图隔离并压低 ID
-特异性，`[id]` 补回一层 class 级权重。这样 Mermaid 规则仍高于 Obsidian 默认
-规则（如 `.markdown-rendered p` 的外边距，同等特异性下内嵌样式更靠后），而
-`.mermaid-box-viewer.mermaid-box-viewer` 作用域内的基础覆盖、CSS 文件和进阶 CSS
-恰好再高一层，无需 `!important` 即可覆盖主连线、箭头和标签底板。导出 SVG 的
-规则只依赖 SVG 自身 id 属性，脱离 viewer 仍可独立生效。
+作用域无法覆盖。`parseMermaidSvg()` 在导入 SVG 时把其直接 `<style>` 中的每个
+选择器重写为固定 `(0, 2, 0)` 特异性：
+`:where(<原 ID 前缀>)[id][id] :where(<剩余选择器>)`。`:where()` 保留按图隔离并
+消除 Mermaid 内部高特异性规则（如 `data-look="neo"`、cluster 规则）的权重；
+两个 `[id]` 补回固定两层属性权重，继续压过 Obsidian 默认规则（如
+`.markdown-rendered p` 的外边距）。基础覆盖统一生成
+`&.mermaid-box-viewer :where(<目标选择器>)`，在作用域内固定为 `(0, 3, 0)`；
+CSS 文件和进阶 CSS 保持各自原始选择器特异性并按列表顺序追加。因此单类用户
+选择器与基础覆盖同级但更靠后，可直接覆盖主连线、箭头和标签底板，且不会因基础
+规则的 `.edgePaths path` 等元素权重而失效。导出 SVG 的规则只依赖 SVG 自身 id
+属性，脱离 viewer 仍可独立生效。
 
 禁止把 Mermaid 基础样式整体包进 `@layer`：Obsidian 的 unlayered 通用规则会因此
 压过 Mermaid 自身的布局重置（实测 `.markdown-rendered p` 使节点标签出现

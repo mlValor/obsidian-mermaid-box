@@ -29,107 +29,114 @@ export function composeBasicAppearanceCss(
         ? "transparent"
         : basic.edgeLabelBackgroundColor;
     if (background) {
-      rules.push(
+      pushSelectorRules(
+        rules,
+        [".edgeLabel rect", ".edgeLabel .label rect"],
+        [`fill: ${background}`, "opacity: 1"]
+      );
+      pushSelectorRules(
+        rules,
         [
-          ".edgeLabel rect,",
-          ".edgeLabel .label rect {",
-          `  fill: ${background};`,
-          "  opacity: 1;",
-          "}",
-          ".edgeLabel foreignObject > div,",
-          ".edgeLabel .labelBkg,",
-          ".edgeLabel .label,",
-          ".edgeLabel p,",
-          ".edgeLabel .label p,",
-          ".edgeLabel {",
-          `  background-color: ${background};`,
-          "}"
-        ].join("\n")
+          ".edgeLabel foreignObject > div",
+          ".edgeLabel .labelBkg",
+          ".edgeLabel .label",
+          ".edgeLabel p",
+          ".edgeLabel .label p",
+          ".edgeLabel"
+        ],
+        [`background-color: ${background}`]
       );
     }
   }
 
   if (basic.lineColor) {
-    rules.push(
+    pushSelectorRules(
+      rules,
+      [".flowchart-link", ".edgePath path", ".edgePaths path"],
+      [`stroke: ${basic.lineColor}`]
+    );
+    pushSelectorRules(
+      rules,
       [
-        ".flowchart-link,",
-        ".edgePath path,",
-        ".edgePaths path {",
-        `  stroke: ${basic.lineColor};`,
-        "}",
-        ".arrowheadPath,",
-        ".arrowMarkerPath,",
-        ".marker,",
-        "marker path,",
-        "marker polygon,",
-        "marker circle,",
-        "marker rect,",
-        ".marker path,",
-        ".marker polygon,",
-        ".marker circle,",
-        ".marker rect {",
-        `  fill: ${basic.lineColor};`,
-        `  stroke: ${basic.lineColor};`,
-        "}"
-      ].join("\n")
+        ".arrowheadPath",
+        ".arrowMarkerPath",
+        ".marker",
+        "marker path",
+        "marker polygon",
+        "marker circle",
+        "marker rect",
+        ".marker path",
+        ".marker polygon",
+        ".marker circle",
+        ".marker rect"
+      ],
+      [`fill: ${basic.lineColor}`, `stroke: ${basic.lineColor}`]
     );
   }
 
   if (basic.nodeBorderColor) {
-    rules.push(
+    pushSelectorRules(
+      rules,
       [
-        ".node rect,",
-        ".node circle,",
-        ".node ellipse,",
-        ".node polygon,",
-        ".node path {",
-        `  stroke: ${basic.nodeBorderColor};`,
-        "}"
-      ].join("\n")
+        ".node rect",
+        ".node circle",
+        ".node ellipse",
+        ".node polygon",
+        ".node path"
+      ],
+      [`stroke: ${basic.nodeBorderColor}`]
     );
   }
 
   if (basic.nodeTextColor) {
-    rules.push(
+    pushSelectorRules(
+      rules,
+      [".nodeLabel", ".nodeLabel p", ".node .label", ".node .label text"],
       [
-        ".nodeLabel,",
-        ".nodeLabel p,",
-        ".node .label,",
-        ".node .label text {",
-        `  color: ${basic.nodeTextColor};`,
-        `  fill: ${basic.nodeTextColor};`,
-        "}"
-      ].join("\n")
+        `color: ${basic.nodeTextColor}`,
+        `fill: ${basic.nodeTextColor}`
+      ]
     );
   }
 
   if (basic.fontFamily) {
-    rules.push(
-      [
-        ".nodeLabel,",
-        ".edgeLabel,",
-        ".node .label,",
-        ".cluster-label {",
-        `  font-family: ${basic.fontFamily};`,
-        "}"
-      ].join("\n")
+    pushSelectorRules(
+      rules,
+      [".nodeLabel", ".edgeLabel", ".node .label", ".cluster-label"],
+      [`font-family: ${basic.fontFamily}`]
     );
   }
 
   if (basic.fontSize) {
-    rules.push(
-      [
-        ".nodeLabel,",
-        ".edgeLabel,",
-        ".node .label,",
-        ".cluster-label {",
-        `  font-size: ${basic.fontSize};`,
-        "}"
-      ].join("\n")
+    pushSelectorRules(
+      rules,
+      [".nodeLabel", ".edgeLabel", ".node .label", ".cluster-label"],
+      [`font-size: ${basic.fontSize}`]
     );
   }
 
   return rules.join("\n\n");
+}
+
+/**
+ * Each selector gets its own rule and keeps one fixed specificity:
+ * `&.mermaid-box-viewer :where(<selector>)` adds one class to the scope while
+ * :where() discards the generated selector's own weight. This stays above
+ * Mermaid's demoted (0, 2, 0) rules but does not outrank a single-class rule
+ * from a later CSS file or advanced CSS. Splitting the selector list also
+ * avoids CSS nesting inheriting the most specific list member's specificity.
+ */
+function pushSelectorRules(
+  rules: string[],
+  selectors: readonly string[],
+  declarations: readonly string[]
+): void {
+  const body = declarations.map((line) => `  ${line};`).join("\n");
+  for (const selector of selectors) {
+    rules.push(
+      `&.mermaid-box-viewer :where(${selector}) {\n${body}\n}`
+    );
+  }
 }
 
 export function composeAppearanceCss(
