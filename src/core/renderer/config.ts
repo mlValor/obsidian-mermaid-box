@@ -1,4 +1,5 @@
 import type { MermaidConfig } from "mermaid";
+import type { MermaidAppearanceConfig } from "../appearance/types";
 import {
   createObsidianThemeVariables,
   type ObsidianPaletteSnapshot
@@ -36,6 +37,7 @@ export interface MermaidRenderEnvironment {
   dark: boolean;
   fontFamily: string;
   palette?: ObsidianPaletteSnapshot;
+  appearance?: MermaidAppearanceConfig;
 }
 
 export function isDiagramColorTheme(
@@ -55,8 +57,10 @@ export function createMermaidConfig(
     startOnLoad: false,
     securityLevel: "strict",
     suppressErrorRendering: true,
-    fontFamily: environment.fontFamily
+    fontFamily: environment.appearance?.fontFamily ?? environment.fontFamily
   };
+  const appearanceThemeVariables =
+    environment.appearance?.themeVariables ?? {};
 
   if (colorTheme === "obsidian") {
     if (!environment.palette) {
@@ -68,10 +72,13 @@ export function createMermaidConfig(
       ...base,
       theme: "base",
       darkMode: environment.dark,
-      themeVariables: createObsidianThemeVariables(
-        environment.palette,
-        environment.fontFamily
-      ),
+      themeVariables: {
+        ...createObsidianThemeVariables(
+          environment.palette,
+          environment.fontFamily
+        ),
+        ...appearanceThemeVariables
+      },
       ...diagramThemeOverrides(diagramTheme)
     };
   }
@@ -81,33 +88,59 @@ export function createMermaidConfig(
     // global theme in light mode, otherwise those per-diagram defaults win and
     // the explicit global theme variables appear to do nothing.
     if (!environment.dark) {
-      return { ...base, darkMode: false };
+      return addAppearanceThemeVariables(
+        { ...base, darkMode: false },
+        appearanceThemeVariables
+      );
     }
 
     const reduxDark = { theme: "redux-dark-color" as const };
-    return {
-      ...base,
-      theme: "dark",
-      darkMode: true,
-      flowchart: reduxDark,
-      agentflow: reduxDark,
-      sequence: reduxDark,
-      class: reduxDark,
-      state: reduxDark,
-      er: reduxDark,
-      requirement: reduxDark,
-      usecase: reduxDark,
-      venn: reduxDark,
-      swimlane: reduxDark
-    };
+    return addAppearanceThemeVariables(
+      {
+        ...base,
+        theme: "dark",
+        darkMode: true,
+        flowchart: reduxDark,
+        agentflow: reduxDark,
+        sequence: reduxDark,
+        class: reduxDark,
+        state: reduxDark,
+        er: reduxDark,
+        requirement: reduxDark,
+        usecase: reduxDark,
+        venn: reduxDark,
+        swimlane: reduxDark
+      },
+      appearanceThemeVariables
+    );
   }
 
   const diagramTheme = { theme: colorTheme };
+  return addAppearanceThemeVariables(
+    {
+      ...base,
+      theme: colorTheme,
+      darkMode: isDarkMermaidTheme(colorTheme),
+      ...diagramThemeOverrides(diagramTheme)
+    },
+    appearanceThemeVariables
+  );
+}
+
+function addAppearanceThemeVariables(
+  config: MermaidConfig,
+  variables: Readonly<Record<string, string>>
+): MermaidConfig {
+  if (Object.keys(variables).length === 0) {
+    return config;
+  }
+
   return {
-    ...base,
-    theme: colorTheme,
-    darkMode: isDarkMermaidTheme(colorTheme),
-    ...diagramThemeOverrides(diagramTheme)
+    ...config,
+    themeVariables: {
+      ...(config.themeVariables ?? {}),
+      ...variables
+    }
   };
 }
 

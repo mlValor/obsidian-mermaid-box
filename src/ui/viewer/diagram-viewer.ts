@@ -132,6 +132,7 @@ export class DiagramViewer {
   private toolbarExpanded = false;
   private interactionEnabled: boolean;
   private gridEnabled: boolean;
+  private gridUserOverride = false;
   private readonly interactionToggleVisible: boolean;
   private readonly layoutMode: "natural" | "fill";
   private readonly placeholderContentSize: ViewerContentSize | null;
@@ -288,12 +289,25 @@ export class DiagramViewer {
   }
 
   toggleGridBackground(): void {
+    this.gridUserOverride = true;
     this.setGridBackgroundEnabled(!this.gridEnabled);
+  }
+
+  /** Applies a settings default only until the user changes this viewer. */
+  setDefaultGridEnabled(enabled: boolean): void {
+    if (this.gridUserOverride || this.gridEnabled === enabled) {
+      return;
+    }
+    this.setGridBackgroundEnabled(enabled);
   }
 
   setGridBackgroundEnabled(enabled: boolean): void {
     this.gridEnabled = enabled;
     this.syncGridControl();
+  }
+
+  requestMeasure(): void {
+    this.scheduleLayout();
   }
 
   showStatus(message: string, tone: DiagramViewerStatusTone = "info"): void {

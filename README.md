@@ -34,6 +34,11 @@ plugin uses the integrations above instead.
 - Diagram colors can follow Obsidian light/dark theme variables, use Mermaid's
   automatic official defaults, or force any built-in Mermaid theme exposed by
   version 12.4.
+- Custom appearance can override common flowchart colors, fonts, and edge-label
+  plates, then layer multiple vault CSS files and an advanced CSS block. All
+  custom CSS is scoped to `.mermaid-box-viewer`; imports and network URLs are
+  rejected. The cascade order is fixed: Mermaid base theme → Basic overrides →
+  CSS files in list order → Advanced CSS.
 - The plugin UI supports English, Chinese, or following Obsidian's language.
 - Interactive diagram surfaces mirror Mermaid's default `width: 100%;
   max-width: intrinsic width` sizing: wide diagrams shrink to the editor width,
@@ -255,6 +260,25 @@ Attach it to a GitHub Release when publishing the plugin.
   - `Default`, `Dark`, `Forest`, `Neutral`, `Base`, `Neo`, `Neo Dark`, `Redux`,
     `Redux Dark`, `Redux Color`, and `Redux Dark Color` force the corresponding
     built-in Mermaid 12.4 theme.
+- `Custom appearance`:
+  - Basic overrides cover edge-label backgrounds, edge/node colors, node text,
+    font family, font size, and the default dot grid.
+  - CSS files are selected from the vault, applied in list order, and reload
+    after edits, renames, or deletion.
+  - Advanced CSS is the final cascade layer and supports CSS nesting.
+  - The cascade order is fixed: Mermaid base theme → Basic overrides → CSS files
+    in list order → Advanced CSS. All custom CSS is scoped under
+    `.mermaid-box-viewer` and never affects the rest of Obsidian.
+  - `@import`, `url()`, `expression()`, `javascript:`, `behavior`,
+    `-moz-binding`, `!important`, and at-rules other than `@media`,
+    `@supports`, and `@container` are rejected. A rejected source is skipped
+    entirely.
+  - CSS changes affect drawing only; Mermaid layout coordinates do not change.
+    Changing font family or font size in basic overrides triggers a full
+    re-render.
+  - In 0.4.0, CSS files and advanced CSS affect previews only. SVG/PNG exports
+    may not include those rules; basic font settings and theme variables can
+    still be reflected by Mermaid's exported SVG.
 - `Enable Visual Mode diagram editing`: automatically opens compatible flowcharts
   in the Visual Mode editor. Turning it off keeps the enlarged read-only viewer
   available for every diagram type.
@@ -268,9 +292,9 @@ manifest.json            Obsidian plugin metadata
 main.ts                  Plugin entry point, settings UI, and lifecycle assembly
 i18n.ts                  Compatibility barrel for the migrated i18n module
 mermaid-runtime.ts       Compatibility barrel for the Obsidian Mermaid adapter
-src/core/                Pure i18n, settings, renderer, source-edit models, flowchart parser, session, operations, validation, and save coordination
+src/core/                Pure i18n, settings, appearance CSS, renderer, source-edit models, flowchart parser, session, operations, validation, and save coordination
 src/ui/                  Pure DOM Mermaid renderer, SVG mapping, DiagramViewer, viewport controls, Visual Mode editor, and exports
-src/adapters/obsidian/   Obsidian CSS/theme runtime, Reading/live views, shared surface, host actions, block transactions, save service, and language adapters
+src/adapters/obsidian/   Obsidian CSS/theme runtime, custom appearance files, Reading/live views, shared surface, host actions, block transactions, save service, and language adapters
 src/adapters/browser/    Browser-side mock host for the dev harness
 src/types/               Shared host, source-editor, visual-session, visual-operation, validation, and save contracts without Obsidian types
 dev/                     Development-only browser harness

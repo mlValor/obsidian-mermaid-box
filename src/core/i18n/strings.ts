@@ -2,6 +2,10 @@ import type {
   FlowchartCurve,
   FlowchartNodeShape
 } from "../../types/visual-operations";
+import type {
+  CustomCssAdvancedStatus,
+  CustomCssFileStatus
+} from "../appearance/types";
 
 export type LanguageSetting = "auto" | "en" | "zh";
 export type PluginLanguage = "en" | "zh";
@@ -42,6 +46,50 @@ export interface PluginStrings {
   languageChinese: string;
   showStartupNoticeName: string;
   showStartupNoticeDesc: string;
+  appearanceHeading: string;
+  appearanceDescription: string;
+  appearanceBasicHeading: string;
+  appearanceBasicDescription: string;
+  appearanceEdgeLabelBackgroundName: string;
+  appearanceEdgeLabelBackgroundDesc: string;
+  appearanceEdgeLabelFollowTheme: string;
+  appearanceEdgeLabelTransparent: string;
+  appearanceEdgeLabelCustom: string;
+  appearanceEdgeLabelBackgroundColorName: string;
+  appearanceClearColor: string;
+  appearanceLineColorName: string;
+  appearanceNodeBorderColorName: string;
+  appearanceNodeTextColorName: string;
+  appearanceFontFamilyName: string;
+  appearanceFontFamilyDesc: string;
+  appearanceFontSizeName: string;
+  appearanceFontSizeDesc: string;
+  appearanceGridDefaultName: string;
+  appearanceGridDefaultDesc: string;
+  appearanceCssFilesHeading: string;
+  appearanceCssFilesDesc: string;
+  appearanceAddCssFile: string;
+  appearanceAddCssFileDesc: string;
+  appearanceNoCssFiles: string;
+  appearanceMoveCssFileUp: string;
+  appearanceMoveCssFileDown: string;
+  appearanceRemoveCssFile: string;
+  appearanceAdvancedHeading: string;
+  appearanceAdvancedDesc: string;
+  appearanceAdvancedPlaceholder: string;
+  appearanceRestoreAdvanced: string;
+  appearanceScopeHint: string;
+  appearanceCascadeHint: string;
+  appearanceForbiddenHint: string;
+  appearanceLayoutHint: string;
+  appearanceExportHint: string;
+  appearanceSaveFailed: string;
+  appearanceDuplicateFile: string;
+  appearanceInvalidFile: string;
+  appearanceInactive: string;
+  appearanceCssStatus: (status: CustomCssFileStatus) => string;
+  appearanceAdvancedStatus: (status: CustomCssAdvancedStatus) => string;
+  appearanceCssBudget: (bytes: number) => string;
   renderErrorTitle: string;
   emptyDiagramError: string;
   renderErrorCopy: string;
@@ -368,6 +416,62 @@ const curveNames: Record<
   }
 };
 
+function cssStatus(
+  language: PluginLanguage,
+  status: CustomCssFileStatus
+): string {
+  const labels: Record<
+    PluginLanguage,
+    Readonly<Record<CustomCssFileStatus, string>>
+  > = {
+    en: {
+      loaded: "Loaded",
+      disabled: "Disabled",
+      missing: "File missing",
+      "too-large": "File too large",
+      rejected: "Blocked by safety rules",
+      "read-error": "Could not read",
+      "total-limit": "Skipped: total size limit"
+    },
+    zh: {
+      loaded: "已加载",
+      disabled: "已禁用",
+      missing: "文件缺失",
+      "too-large": "文件过大",
+      rejected: "被安全规则拒绝",
+      "read-error": "读取失败",
+      "total-limit": "已跳过：超出总大小限制"
+    }
+  };
+  return labels[language][status];
+}
+
+function advancedStatus(
+  language: PluginLanguage,
+  status: CustomCssAdvancedStatus
+): string {
+  const labels: Record<
+    PluginLanguage,
+    Readonly<Record<CustomCssAdvancedStatus, string>>
+  > = {
+    en: {
+      empty: "No advanced CSS",
+      loaded: "Applied",
+      "too-large": "Advanced CSS is too large",
+      rejected: "Advanced CSS was rejected",
+      "total-limit": "Advanced CSS exceeds the total budget"
+    },
+    zh: {
+      empty: "未设置进阶 CSS",
+      loaded: "已生效",
+      "too-large": "进阶 CSS 过大",
+      rejected: "进阶 CSS 被拒绝",
+      "total-limit": "进阶 CSS 超出总大小限制"
+    }
+  };
+  return labels[language][status];
+}
+
 export const strings: Record<PluginLanguage, PluginStrings> = {
   en: {
     ribbonTooltip: "Mermaid Box: show renderer status",
@@ -413,6 +517,67 @@ export const strings: Record<PluginLanguage, PluginStrings> = {
     languageChinese: "中文",
     showStartupNoticeName: "Show startup notice",
     showStartupNoticeDesc: "Display a notice when Mermaid Box is loaded.",
+    appearanceHeading: "Custom appearance",
+    appearanceDescription:
+      "These overrides apply only inside Mermaid Box viewers. Diagram source is never modified.",
+    appearanceBasicHeading: "Basic style overrides",
+    appearanceBasicDescription:
+      "Common flowchart colors and typography. Empty color fields follow the selected Mermaid theme.",
+    appearanceEdgeLabelBackgroundName: "Edge label background",
+    appearanceEdgeLabelBackgroundDesc:
+      "Remove or replace the plate behind flowchart edge labels.",
+    appearanceEdgeLabelFollowTheme: "Follow theme",
+    appearanceEdgeLabelTransparent: "Transparent",
+    appearanceEdgeLabelCustom: "Custom color",
+    appearanceEdgeLabelBackgroundColorName: "Label background color",
+    appearanceClearColor: "Clear color",
+    appearanceLineColorName: "Edge color",
+    appearanceNodeBorderColorName: "Node border color",
+    appearanceNodeTextColorName: "Node text color",
+    appearanceFontFamilyName: "Font family",
+    appearanceFontFamilyDesc:
+      "A CSS font-family list. Leave empty to follow Obsidian.",
+    appearanceFontSizeName: "Font size",
+    appearanceFontSizeDesc:
+      "8-72 px. Changing this re-renders diagrams because Mermaid recalculates layout.",
+    appearanceGridDefaultName: "Show dot grid by default",
+    appearanceGridDefaultDesc:
+      "Applies to document viewers until you toggle the grid locally. Enlarged Visual Mode keeps its existing default.",
+    appearanceCssFilesHeading: "CSS files",
+    appearanceCssFilesDesc:
+      "Vault CSS files load after basic overrides in list order. Only .css paths inside this vault are accepted.",
+    appearanceAddCssFile: "Add CSS file",
+    appearanceAddCssFileDesc: "Choose a CSS file from this vault.",
+    appearanceNoCssFiles: "No CSS files added.",
+    appearanceMoveCssFileUp: "Move CSS file up",
+    appearanceMoveCssFileDown: "Move CSS file down",
+    appearanceRemoveCssFile: "Remove CSS file",
+    appearanceAdvancedHeading: "Advanced style overrides",
+    appearanceAdvancedDesc:
+      "Final CSS layer. It is scoped to .mermaid-box-viewer and supports CSS nesting.",
+    appearanceAdvancedPlaceholder:
+      ".edgeLabel rect {\n  fill: transparent;\n}\n\n.theme-dark & .flowchart-link {\n  stroke: var(--text-muted);\n}",
+    appearanceRestoreAdvanced: "Clear advanced CSS",
+    appearanceScopeHint:
+      "Use & to target the viewer itself. Prefix host selectors with &, for example .theme-dark &.",
+    appearanceCascadeHint:
+      "Mermaid base theme → Basic overrides → CSS files in list order → Advanced CSS",
+    appearanceForbiddenHint:
+      "@import, network image functions, expression(), javascript:, behavior, -moz-binding, other at-rules, and !important are rejected. A rejected source is not applied.",
+    appearanceLayoutHint:
+      "CSS changes drawing only. Mermaid coordinates do not change. Font family and size in basic overrides re-render the diagram.",
+    appearanceExportHint:
+      "CSS files and advanced CSS affect previews only. SVG/PNG exports may not include them.",
+    appearanceSaveFailed: "Could not save custom appearance.",
+    appearanceDuplicateFile: "That CSS file is already in the list.",
+    appearanceInvalidFile: "Choose a .css file inside this vault.",
+    appearanceInactive:
+      "Custom CSS is inactive while the bundled renderer is off.",
+    appearanceCssStatus: (status) => cssStatus("en", status),
+    appearanceAdvancedStatus: (status) =>
+      advancedStatus("en", status),
+    appearanceCssBudget: (bytes) =>
+      `CSS budget: ${Math.ceil(bytes / 1024)} KiB / 1 MiB`,
     renderErrorTitle: "Mermaid render error",
     emptyDiagramError: "The Mermaid code block is empty.",
     renderErrorCopy: "Copy error",
@@ -628,6 +793,67 @@ export const strings: Record<PluginLanguage, PluginStrings> = {
     languageChinese: "中文",
     showStartupNoticeName: "启动时显示提示",
     showStartupNoticeDesc: "Mermaid Box 加载时显示一条提示。",
+    appearanceHeading: "自定义外观",
+    appearanceDescription:
+      "这些覆盖只作用于 Mermaid Box 查看器，不会修改图表源码。",
+    appearanceBasicHeading: "基础样式覆盖",
+    appearanceBasicDescription:
+      "常用的流程图颜色和字体设置。颜色留空时继续使用当前 Mermaid 主题。",
+    appearanceEdgeLabelBackgroundName: "连线标签背景",
+    appearanceEdgeLabelBackgroundDesc:
+      "移除或替换流程图连线标签背后的底板。",
+    appearanceEdgeLabelFollowTheme: "跟随主题",
+    appearanceEdgeLabelTransparent: "透明",
+    appearanceEdgeLabelCustom: "自定义颜色",
+    appearanceEdgeLabelBackgroundColorName: "标签背景色",
+    appearanceClearColor: "清除颜色",
+    appearanceLineColorName: "连线颜色",
+    appearanceNodeBorderColorName: "节点边框色",
+    appearanceNodeTextColorName: "节点文字色",
+    appearanceFontFamilyName: "字体",
+    appearanceFontFamilyDesc:
+      "CSS font-family 字体列表。留空时跟随 Obsidian。",
+    appearanceFontSizeName: "字号",
+    appearanceFontSizeDesc:
+      "8-72 px。修改后会重新渲染图表，因为 Mermaid 需要重新计算布局。",
+    appearanceGridDefaultName: "默认显示点阵网格",
+    appearanceGridDefaultDesc:
+      "作用于文档内查看器，直到你在本地手动切换。放大 Visual Mode 保持原有默认值。",
+    appearanceCssFilesHeading: "CSS 文件",
+    appearanceCssFilesDesc:
+      "vault 内 CSS 文件会按列表顺序加载在基础覆盖之后。只接受当前 vault 内的 .css 路径。",
+    appearanceAddCssFile: "添加 CSS 文件",
+    appearanceAddCssFileDesc: "选择当前 vault 内的 CSS 文件。",
+    appearanceNoCssFiles: "尚未添加 CSS 文件。",
+    appearanceMoveCssFileUp: "上移 CSS 文件",
+    appearanceMoveCssFileDown: "下移 CSS 文件",
+    appearanceRemoveCssFile: "删除 CSS 文件",
+    appearanceAdvancedHeading: "进阶样式覆盖",
+    appearanceAdvancedDesc:
+      "最后加载的 CSS 层，自动限定在 .mermaid-box-viewer 内，并支持 CSS nesting。",
+    appearanceAdvancedPlaceholder:
+      ".edgeLabel rect {\n  fill: transparent;\n}\n\n.theme-dark & .flowchart-link {\n  stroke: var(--text-muted);\n}",
+    appearanceRestoreAdvanced: "清空进阶 CSS",
+    appearanceScopeHint:
+      "使用 & 指向查看器自身；宿主条件选择器写成 .theme-dark & 这样的形式。",
+    appearanceCascadeHint:
+      "Mermaid 基础主题 → 基础覆盖 → CSS 文件列表顺序 → 进阶 CSS",
+    appearanceForbiddenHint:
+      "@import、网络图片函数、expression()、javascript:、behavior、-moz-binding、其他 at-rule 和 !important 会被拒绝；被拒绝的来源完全不会生效。",
+    appearanceLayoutHint:
+      "CSS 只改变绘制，不改变 Mermaid 坐标。基础覆盖中的字体和字号会触发重新渲染。",
+    appearanceExportHint:
+      "CSS 文件和进阶 CSS 只影响预览；导出的 SVG/PNG 可能不包含这些样式。",
+    appearanceSaveFailed: "无法保存自定义外观。",
+    appearanceDuplicateFile: "该 CSS 文件已在列表中。",
+    appearanceInvalidFile: "请选择当前 vault 内的 .css 文件。",
+    appearanceInactive:
+      "关闭插件内置渲染器时，自定义 CSS 不会生效。",
+    appearanceCssStatus: (status) => cssStatus("zh", status),
+    appearanceAdvancedStatus: (status) =>
+      advancedStatus("zh", status),
+    appearanceCssBudget: (bytes) =>
+      `CSS 预算：${Math.ceil(bytes / 1024)} KiB / 1 MiB`,
     renderErrorTitle: "Mermaid 渲染错误",
     emptyDiagramError: "Mermaid 代码块内容为空。",
     renderErrorCopy: "复制错误",

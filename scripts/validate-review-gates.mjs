@@ -58,6 +58,29 @@ for (const file of sourceFiles) {
   }
 }
 
+const appearanceSources = sourceFiles.filter(
+  (file) =>
+    file.includes("appearance") &&
+    (file.startsWith("src") || file.startsWith("main.ts"))
+);
+for (const file of appearanceSources) {
+  const source = readFileSync(file, "utf8");
+  if (source.includes("style.innerHTML")) {
+    fail(`${file}: custom CSS must use style.textContent.`);
+  }
+  if (/\bfetch\s*\(|XMLHttpRequest/.test(source)) {
+    fail(`${file}: custom appearance must not add network requests.`);
+  }
+}
+const appearanceStylePath = "src/ui/appearance/appearance-style.ts";
+if (
+  !readFileSync(appearanceStylePath, "utf8").includes(
+    "element.textContent = css"
+  )
+) {
+  fail(`${appearanceStylePath}: custom CSS must be assigned via textContent.`);
+}
+
 const releaseWorkflow = readFileSync(
   ".github/workflows/release.yml",
   "utf8"

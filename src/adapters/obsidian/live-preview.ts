@@ -9,6 +9,7 @@ import {
 import { RangeSetBuilder, type EditorState, type Text } from "@codemirror/state";
 import { editorInfoField, MarkdownView } from "obsidian";
 import type { LanguageSetting } from "../../core/i18n";
+import type { BasicAppearanceOverrides } from "../../core/appearance";
 import { createDiagramBaseName } from "./diagram-file-name";
 import { ObsidianDiagramSurface } from "./diagram-surface";
 import type { DiagramColorTheme } from "../../core/renderer";
@@ -22,6 +23,7 @@ import {
 } from "../../ui/viewer/viewer-state";
 import { readSvgIntrinsicSize } from "../../ui/mermaid/svg";
 import { prewarmObsidianMermaidRender } from "./mermaid-runtime";
+import type { AppearanceAwareViewer } from "./appearance/viewer-registry";
 
 const WIDGET_SELECTOR = ".cm-embed-block.cm-lang-mermaid";
 const HOST_CLASS = "mermaid-box-live-host";
@@ -48,6 +50,11 @@ interface LivePreviewHost {
   isOfficialRendererEnabled(): boolean;
   getMermaidLanguage(): LanguageSetting;
   getDiagramColorTheme(): DiagramColorTheme;
+  getAppearanceBasic(): BasicAppearanceOverrides;
+  getAppearanceGridDefault(): boolean;
+  registerAppearanceViewer(
+    viewer: AppearanceAwareViewer
+  ): () => void;
   getHostActions(): HostActions;
   registerLivePreviewRescan(callback: (force: boolean) => void): () => void;
 }
@@ -413,6 +420,10 @@ export function createLivePreviewExtension(plugin: LivePreviewHost) {
             host: plugin.getHostActions(),
             getLanguage: () => plugin.getMermaidLanguage(),
             getColorTheme: () => plugin.getDiagramColorTheme(),
+            getAppearance: () => plugin.getAppearanceBasic(),
+            getGridDefault: () => plugin.getAppearanceGridDefault(),
+            registerAppearanceViewer: (viewer) =>
+              plugin.registerAppearanceViewer(viewer),
             cacheScope: `${this.viewScope}:${entry.block.blockFrom}`,
             getBlockLocation: () => entry.block,
             initialContentSize: cachedSize ?? undefined,
@@ -676,7 +687,8 @@ export function createLivePreviewExtension(plugin: LivePreviewHost) {
           const size = await prewarmObsidianMermaidRender(
             candidate.source,
             `${this.viewScope}:${candidate.block.blockFrom}`,
-            plugin.getDiagramColorTheme()
+            plugin.getDiagramColorTheme(),
+            plugin.getAppearanceBasic()
           );
           if (!this.destroyed && generation === this.prewarmGeneration) {
             if (size) {

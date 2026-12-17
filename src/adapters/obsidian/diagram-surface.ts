@@ -1,4 +1,5 @@
 import type { LanguageSetting, PluginStrings } from "../../core/i18n";
+import type { BasicAppearanceOverrides } from "../../core/appearance";
 import {
   getStrings
 } from "./i18n";
@@ -27,6 +28,7 @@ import {
   canOpenVisualEditor,
   VisualEditorWorkspace
 } from "../../ui/visual-editor/workspace";
+import type { AppearanceAwareViewer } from "./appearance/viewer-registry";
 
 let nextSurfaceCacheScope = 1;
 
@@ -36,6 +38,11 @@ export interface ObsidianDiagramSurfaceOptions {
   readonly host: HostActions;
   readonly getLanguage: () => LanguageSetting;
   readonly getColorTheme: () => DiagramColorTheme;
+  readonly getAppearance?: () => BasicAppearanceOverrides;
+  readonly getGridDefault?: () => boolean;
+  readonly registerAppearanceViewer?: (
+    viewer: AppearanceAwareViewer
+  ) => () => void;
   readonly getBlockLocation: () => MermaidBlockLocation | null;
   /**
    * Lets an editor-backed surface select its own source without resolving the
@@ -51,6 +58,8 @@ export interface ObsidianDiagramSurfaceOptions {
   readonly interactionEnabledByDefault?: boolean;
   readonly showInteractionToggle?: boolean;
   readonly gridEnabledByDefault?: boolean;
+  /** Modal viewers keep their published defaults instead of following settings. */
+  readonly gridDefaultFollowsSetting?: boolean;
   readonly viewerLayoutMode?: "natural" | "fill";
   readonly initialContentSize?: ViewerContentSize;
   /** Stable per-host identity so cached SVG is reused only within one pane. */
@@ -68,6 +77,7 @@ export class ObsidianDiagramSurface {
   private readonly renderer: OfficialMermaidRenderer;
   private readonly options: ObsidianDiagramSurfaceOptions;
   private editorWorkspace: VisualEditorWorkspace | null = null;
+  private unregisterAppearanceViewer: (() => void) | null = null;
   private currentSource: string;
   private destroyed = false;
 
@@ -86,7 +96,11 @@ export class ObsidianDiagramSurface {
       interaction: {
         enabledByDefault: options.interactionEnabledByDefault,
         showToggle: options.showInteractionToggle,
-        gridEnabledByDefault: options.gridEnabledByDefault
+        gridEnabledByDefault:
+          options.gridEnabledByDefault ??
+          (options.gridDefaultFollowsSetting === false
+            ? false
+            : options.getGridDefault?.() === true)
       },
       layoutMode: options.viewerLayoutMode,
       initialContentSize: options.initialContentSize
@@ -96,8 +110,13 @@ export class ObsidianDiagramSurface {
       this.currentSource,
       options.getLanguage,
       options.getColorTheme,
-      cacheScope
+      cacheScope,
+      options.getAppearance
     );
+    if (options.registerAppearanceViewer) {
+      this.unregisterAppearanceViewer =
+        options.registerAppearanceViewer(this);
+    }
     if (
       options.editorEnabled &&
       canOpenVisualEditor(this.currentSource)
@@ -178,6 +197,8 @@ export class ObsidianDiagramSurface {
     this.destroyed = true;
     this.editorWorkspace?.destroy();
     this.editorWorkspace = null;
+    this.unregisterAppearanceViewer?.();
+    this.unregisterAppearanceViewer = null;
     this.renderer.destroy();
     this.viewer.destroy();
   }
@@ -191,6 +212,16 @@ export class ObsidianDiagramSurface {
 
   getRenderedContentSize(): ViewerContentSize | null {
     return this.viewer.contentSize;
+  }
+
+  requestMeasure(): void {
+    this.viewer.requestMeasure();
+  }
+
+  setDefaultGridEnabled(enabled: boolean): void {
+    if (this.options.gridDefaultFollowsSetting !== false) {
+      this.viewer.setDefaultGridEnabled(enabled);
+    }
   }
 
   private createActions(): DiagramViewerActions {

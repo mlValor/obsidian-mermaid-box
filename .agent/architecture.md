@@ -1,5 +1,85 @@
 # MermaidBox 架构说明
 
+## `0.4.0` 自定义外观（实现完成，待真实宿主验证）
+
+自定义外观是独立子系统，按层拆分如下：
+
+```text
+src/core/appearance/
+  types.ts          设置模型、运行时状态、编译快照和 Mermaid 外观配置类型
+  normalize.ts      旧设置补齐、枚举回退、路径校验、颜色/字号/字体归一化和重命名合并
+  sanitize-css.ts   字节限额与只拒绝不修复的 CSS 安全扫描
+  compose-css.ts    基础字段 → 受控 CSS、固定级联组合与作用域包装
+  compile.ts        单文件/进阶/最终编译总量预算与逐来源状态
+  mermaid-config.ts 字体族/字号/themeVariables 合并与外观签名
+
+src/ui/appearance/
+  appearance-style.ts  唯一的 <style data-mermaid-box-appearance> 节点，仅写 textContent
+
+src/adapters/obsidian/appearance/
+  css-file-cache.ts              vault.adapter.stat/read、大小与安全校验缓存
+  custom-appearance-controller.ts 设置提交、文件监听/防抖、代数令牌、样式应用和生命周期
+  viewer-registry.ts             已登记 viewer 的测量和网格默认值更新
+  css-file-suggester.ts          vault 内 .css 文件选择 Modal
+  settings-section.ts            设置页“自定义外观”区域
+```
+
+`MermaidBoxSettings` 只持久化单一权威字段 `appearance`，包含 `basic`、
+`cssFiles`（仅 `{ path, enabled }`）和 `advancedCss`。运行时文件内容、状态和编译
+结果均不持久化，可通过设置和 vault 文件重新构建。旧数据经 `normalizeSettings()` →
+`normalizeCustomAppearance()` 补齐并收敛未知值。
+
+CSS 级联顺序固定为：Mermaid 基础主题 → 基础覆盖 → CSS 文件列表顺序 → 进阶 CSS。
+所有来源统一包进 `.mermaid-box-viewer.mermaid-box-viewer { ... }`，依赖当前
+Chromium 的 CSS nesting 限定到 viewer 后代，不污染 Obsidian 其他 DOM。作用域内
+`&` 指向 viewer 自身，宿主条件选择器写作 `.theme-dark &`。用户内容只经
+`style.textContent` 写入，不经过 `innerHTML`、`eval` 或动态函数。
+Mermaid 12.4 生成的 SVG 内嵌样式使用 `#diagram-id .class` 选择器，单靠 class
+作用域无法覆盖。`parseMermaidSvg()` 在导入 SVG 时把其直接 `<style>` 中的图表
+ID 选择器改写为 `:where(#diagram-id)[id]`：`:where()` 保留按图隔离并压低 ID
+特异性，`[id]` 补回一层 class 级权重。这样 Mermaid 规则仍高于 Obsidian 默认
+规则（如 `.markdown-rendered p` 的外边距，同等特异性下内嵌样式更靠后），而
+`.mermaid-box-viewer.mermaid-box-viewer` 作用域内的基础覆盖、CSS 文件和进阶 CSS
+恰好再高一层，无需 `!important` 即可覆盖主连线、箭头和标签底板。导出 SVG 的
+规则只依赖 SVG 自身 id 属性，脱离 viewer 仍可独立生效。
+
+禁止把 Mermaid 基础样式整体包进 `@layer`：Obsidian 的 unlayered 通用规则会因此
+压过 Mermaid 自身的布局重置（实测 `.markdown-rendered p` 使节点标签出现
+16px 上下外边距并被 `foreignObject` 裁切）。
+
+安全策略为“整源拒绝”：命中 `@import`、`url()` 及其他网络图片函数、
+`expression()`、`javascript:`、`behavior`、`-moz-binding`、`!important` 或
+`@media`/`@supports`/`@container` 之外的 at-rule 时，该文件或进阶文本框完全不
+注入。单文件上限 200 KiB，进阶文本上限 100 KiB，生效总量按最终编译后的带作用域
+CSS 字节数计算，上限 1 MiB；超限来源跳过并保留状态，其他来源继续生效。路径统一
+为 `/`，拒绝绝对路径、`..`、URL 和非 `.css`；重复路径保留首次出现。
+
+运行时由 `CustomAppearanceController` 独占一个样式节点与生命周期。CSS 文件通过
+`vault.adapter.stat/read` 读取，监听 `modify`（200 ms 防抖）、`create`、`rename`
+和 `delete`；重命名保留启用状态，与已有路径冲突时保留较早位置并合并启用状态；
+删除只标记 `missing`，文件重新创建后自动恢复。进阶文本框 250 ms 防抖保存，
+`flushAdvancedCss()` 在失焦/关闭设置页时落盘；`unload()` 先同步保存待写入内容，
+再销毁计时器、监听器和样式节点。异步读取和提交用 generation token 防止旧结果
+覆盖新设置。
+
+刷新策略区分绘制与布局：色彩、边框、连线、标签底板等只重新编译并更新唯一
+`<style>`，随后通过 `AppearanceViewerRegistry` 对已登记 surface 调用
+`requestMeasure()`，不重新执行 Mermaid layout；基础字段中的 `fontFamily` 和
+`fontSize` 进入 `MermaidAppearanceConfig` 及渲染缓存签名，并触发
+`refreshAllDiagrams()`。渲染缓存键同时纳入外观签名。
+
+主题语义：`obsidian` 与显式 Mermaid 主题可把安全的基础字段合并进
+`themeVariables`；`official` 且无显式主题时只走作用域 CSS，避免改变 Mermaid
+各图型的默认调色板语义。`gridDefault` 作用于新创建的阅读/Live Preview viewer，
+设置变化只更新未被用户手动切换的实例；放大 Visual Mode 继续默认开启，不随该
+设置变化。关闭全局渲染器时移除 `<style>`；插件卸载时清理 controller、监听器、
+计时器和 viewer 注册。
+
+导出边界：0.4.0 仅保证预览一致。基础 `themeVariables` 可能进入导出的 SVG；
+CSS 文件和进阶 CSS 不内联进 SVG/PNG 导出，设置页和 README 均明确提示该差异。
+命名 profile、按笔记主题、`.obsidian/snippets` 快捷入口、远程 CSS/字体/图片以及
+第三方 CSS 解析依赖均不在本版范围。
+
 ## `0.3.0` 实施状态（2026-12-05）
 
 `0.3.0` 在现有 0.2 Viewer 上新增 Visual Mode-only 的经典 flowchart 编辑工作区：

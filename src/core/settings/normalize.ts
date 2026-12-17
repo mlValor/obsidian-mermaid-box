@@ -1,4 +1,5 @@
 import { isDiagramColorTheme, type DiagramColorTheme } from "../renderer";
+import { normalizeCustomAppearance } from "../appearance/normalize";
 import {
   DEFAULT_SETTINGS,
   isLanguageSetting,
@@ -41,6 +42,7 @@ export function normalizeSettings(value: unknown): MermaidBoxSettings {
     showStartupNotice: normalizeBoolean(
       stored.showStartupNotice,
       DEFAULT_SETTINGS.showStartupNotice
-    )
+    ),
+    appearance: normalizeCustomAppearance(stored.appearance)
   };
 }

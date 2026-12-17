@@ -1,6 +1,11 @@
 import type { MermaidConfig } from "mermaid";
 import type { LanguageSetting } from "../../core/i18n";
 import {
+  createMermaidAppearanceConfig,
+  DEFAULT_BASIC_APPEARANCE_OVERRIDES,
+  type BasicAppearanceOverrides
+} from "../../core/appearance";
+import {
   createMermaidConfig as createCoreMermaidConfig,
   type DiagramColorTheme,
   type ObsidianPaletteSnapshot
@@ -19,7 +24,7 @@ export function createObsidianMermaidValidationCallbacks(
   colorTheme: DiagramColorTheme
 ) {
   return createBrowserMermaidValidationCallbacks(
-    readMermaidConfig(colorTheme)
+    readMermaidConfig(colorTheme, DEFAULT_BASIC_APPEARANCE_OVERRIDES)
   );
 }
 
@@ -35,15 +40,18 @@ export class OfficialMermaidRenderer {
     source: string,
     getLanguage: () => LanguageSetting,
     getColorTheme: () => DiagramColorTheme,
-    cacheScope = ""
+    cacheScope = "",
+    getAppearance: () => BasicAppearanceOverrides = () =>
+      DEFAULT_BASIC_APPEARANCE_OVERRIDES
   ) {
     this.renderer = new MermaidDiagramRenderer(element, source, {
-      getConfig: () => readMermaidConfig(getColorTheme()),
+      getConfig: () => readMermaidConfig(getColorTheme(), getAppearance()),
       getCacheKey: (currentSource) =>
         createMermaidRenderCacheKey(
           currentSource,
           cacheScope,
-          getColorTheme()
+          getColorTheme(),
+          getAppearance()
         ),
       getStrings: () => getStrings(getLanguage()),
       version: MERMAID_VERSION
@@ -66,44 +74,62 @@ export class OfficialMermaidRenderer {
 export function prewarmObsidianMermaidRender(
   source: string,
   cacheScope: string,
-  colorTheme: DiagramColorTheme
+  colorTheme: DiagramColorTheme,
+  appearance: BasicAppearanceOverrides = DEFAULT_BASIC_APPEARANCE_OVERRIDES
 ): Promise<ViewerContentSize | null> {
   return prewarmMermaidRender(
     source,
-    readMermaidConfig(colorTheme),
-    createMermaidRenderCacheKey(source, cacheScope, colorTheme)
+    readMermaidConfig(colorTheme, appearance),
+    createMermaidRenderCacheKey(source, cacheScope, colorTheme, appearance)
   );
 }
 
 function createMermaidRenderCacheKey(
   source: string,
   cacheScope: string,
-  colorTheme: DiagramColorTheme
+  colorTheme: DiagramColorTheme,
+  appearance: BasicAppearanceOverrides
 ): string {
   return `${cacheScope}\u0000${readMermaidConfigSignature(
-    colorTheme
+    colorTheme,
+    appearance
   )}\u0000${source}`;
 }
 
-function readMermaidConfig(colorTheme: DiagramColorTheme): MermaidConfig {
+function readMermaidConfig(
+  colorTheme: DiagramColorTheme,
+  appearance: BasicAppearanceOverrides
+): MermaidConfig {
   const dark = document.body.classList.contains("theme-dark");
   const palette =
     colorTheme === "obsidian" ? readObsidianPalette(dark) : undefined;
+  const appearanceConfig = createMermaidAppearanceConfig(
+    appearance,
+    colorTheme
+  );
 
   return createCoreMermaidConfig(colorTheme, {
     dark,
     fontFamily: readCssFontFamily(),
-    palette
+    palette,
+    appearance: appearanceConfig
   });
 }
 
-function readMermaidConfigSignature(colorTheme: DiagramColorTheme): string {
+function readMermaidConfigSignature(
+  colorTheme: DiagramColorTheme,
+  appearance: BasicAppearanceOverrides
+): string {
   const dark = document.body.classList.contains("theme-dark");
   const fontFamily = readCssFontFamily();
+  const appearanceSignature = createMermaidAppearanceConfig(
+    appearance,
+    colorTheme
+  ).signature;
   if (colorTheme === "obsidian") {
-    return `obsidian:${dark}:${fontFamily}:${readObsidianPalette(dark).signature}`;
+    return `obsidian:${dark}:${fontFamily}:${readObsidianPalette(dark).signature}:${appearanceSignature}`;
   }
-  return `${colorTheme}:${dark}:${fontFamily}`;
+  return `${colorTheme}:${dark}:${fontFamily}:${appearanceSignature}`;
 }
 
 interface ObsidianPalette extends ObsidianPaletteSnapshot {

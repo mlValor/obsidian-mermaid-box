@@ -252,6 +252,114 @@ body
   color: var(--text-muted);
 }
 
+.mermaid-box-setting-hint {
+  margin: 0.25rem 0 0.75rem;
+  color: var(--text-muted);
+}
+
+.mermaid-box-appearance-file-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  margin: 0.5rem 0 1rem;
+}
+
+.mermaid-box-appearance-file {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.45rem 0.6rem;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-s);
+  background: var(--background-secondary);
+}
+
+.mermaid-box-appearance-file-path {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-family: var(--font-monospace);
+  font-size: var(--font-ui-smaller);
+}
+
+.mermaid-box-appearance-file-status {
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+}
+
+.mermaid-box-appearance-file-status.is-loaded {
+  color: var(--text-success);
+}
+
+.mermaid-box-appearance-file-status.is-rejected,
+.mermaid-box-appearance-file-status.is-read-error,
+.mermaid-box-appearance-file-status.is-missing,
+.mermaid-box-appearance-file-status.is-too-large,
+.mermaid-box-appearance-file-status.is-total-limit {
+  color: var(--text-error);
+}
+
+.mermaid-box-appearance-file-actions {
+  display: flex;
+  gap: 0.2rem;
+}
+
+.mermaid-box-appearance-file-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.8rem;
+  height: 1.8rem;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.mermaid-box-appearance-file-action:hover:not(:disabled) {
+  background: var(--background-modifier-hover);
+}
+
+.mermaid-box-appearance-textarea {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 12rem;
+  font-family: var(--font-monospace);
+}
+
+.mermaid-box-appearance-advanced-setting .setting-item-info {
+  display: none;
+}
+
+.mermaid-box-appearance-advanced-setting .setting-item-control {
+  width: 100%;
+}
+
+.mermaid-box-appearance-status {
+  margin: 0.75rem 0;
+  padding: 0.55rem 0.7rem;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-s);
+  color: var(--text-muted);
+  background: var(--background-secondary);
+}
+
+.mermaid-box-appearance-status.is-error {
+  color: var(--text-error);
+  border-color: color-mix(in srgb, var(--text-error) 45%, transparent);
+}
+
+@media (max-width: 720px) {
+  .mermaid-box-appearance-file {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .mermaid-box-appearance-file-status,
+  .mermaid-box-appearance-file-actions {
+    grid-column: 2;
+  }
+}
+
 /* Diagram viewer shell. The rendered node remains the only Mermaid-owned DOM subtree. */
 .mermaid-box-viewer {
   position: relative;

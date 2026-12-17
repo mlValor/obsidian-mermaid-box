@@ -1,16 +1,22 @@
 import { App, Modal } from "obsidian";
 import type { LanguageSetting } from "../../core/i18n";
+import type { BasicAppearanceOverrides } from "../../core/appearance";
 import type { DiagramColorTheme } from "../../core/renderer";
 import type { HostActions, OpenVisualModeRequest } from "../../types/host";
 import { createDiagramBaseName } from "./diagram-file-name";
 import { ObsidianDiagramSurface } from "./diagram-surface";
 import { getStrings } from "./i18n";
+import type { AppearanceAwareViewer } from "./appearance/viewer-registry";
 
 export interface VisualModeModalOptions {
   readonly request: OpenVisualModeRequest;
   readonly host: HostActions;
   readonly getLanguage: () => LanguageSetting;
   readonly getColorTheme: () => DiagramColorTheme;
+  readonly getAppearance: () => BasicAppearanceOverrides;
+  readonly registerAppearanceViewer?: (
+    viewer: AppearanceAwareViewer
+  ) => () => void;
   readonly getVisualEditorEnabled: () => boolean;
   readonly onClosed?: (modal: VisualModeModal) => void;
 }
@@ -71,11 +77,14 @@ export class VisualModeModal extends Modal {
       host: this.options.host,
       getLanguage: this.options.getLanguage,
       getColorTheme: this.options.getColorTheme,
+      getAppearance: this.options.getAppearance,
+      registerAppearanceViewer: this.options.registerAppearanceViewer,
       getBlockLocation: () => this.options.request.block,
       allowVisualMode: false,
       interactionEnabledByDefault: true,
       showInteractionToggle: false,
       gridEnabledByDefault: true,
+      gridDefaultFollowsSetting: false,
       viewerLayoutMode: "fill",
       editorEnabled:
         this.options.getVisualEditorEnabled() &&

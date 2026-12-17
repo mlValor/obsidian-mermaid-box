@@ -1,7 +1,30 @@
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import path from "node:path";
+import type { App, EventRef } from "obsidian";
 import { getStrings, resolveLanguage, strings } from "../src/core/i18n";
+import {
+  APPEARANCE_SCOPE_SELECTOR,
+  compileAppearanceState,
+  composeAppearanceCss,
+  composeBasicAppearanceCss,
+  createMermaidAppearanceConfig,
+  DEFAULT_CUSTOM_APPEARANCE_SETTINGS,
+  MAX_ADVANCED_CSS_BYTES,
+  MAX_CSS_FILE_BYTES,
+  MAX_TOTAL_CSS_BYTES,
+  normalizeAppearanceColor,
+  normalizeAppearanceFontFamily,
+  normalizeAppearanceFontSize,
+  normalizeCustomAppearance,
+  normalizeVaultCssPath,
+  readCssByteLength,
+  replaceCustomCssFilePath,
+  sanitizeAppearanceCss,
+  type BasicAppearanceOverrides,
+  type CustomAppearanceSettings,
+  type CustomCssFileRef
+} from "../src/core/appearance";
 import {
   DIAGRAM_COLOR_THEMES,
   MERMAID_OFFICIAL_THEMES,
@@ -9,6 +32,7 @@ import {
   isDiagramColorTheme,
   parseMermaidSource,
   renderMermaidSvg,
+  type DiagramColorTheme,
   type ObsidianPaletteSnapshot
 } from "../src/core/renderer";
 import { DEFAULT_SETTINGS } from "../src/core/settings";
@@ -32,6 +56,15 @@ import {
   DiagramViewer,
   type DiagramViewerLabels
 } from "../src/ui/viewer/diagram-viewer";
+import { AppearanceStyleElement } from "../src/ui/appearance/appearance-style";
+import {
+  AppearanceViewerRegistry,
+  type AppearanceAwareViewer
+} from "../src/adapters/obsidian/appearance/viewer-registry";
+import { CssFileCache } from "../src/adapters/obsidian/appearance/css-file-cache";
+import {
+  CustomAppearanceController
+} from "../src/adapters/obsidian/appearance/custom-appearance-controller";
 import {
   canOpenVisualEditor,
   VisualEditorWorkspace
@@ -93,7 +126,10 @@ import {
 } from "../src/core/visual-editor/block-location";
 import { VisualEditorSaveCoordinator } from "../src/core/visual-editor/save";
 import { mapFlowchartSvgEntities } from "../src/ui/mermaid/entity-map";
-import { readSvgIntrinsicSize } from "../src/ui/mermaid/svg";
+import {
+  parseMermaidSvg,
+  readSvgIntrinsicSize
+} from "../src/ui/mermaid/svg";
 import { copyTextToClipboard } from "../src/ui/clipboard";
 import type { SourceEdit, SourceSnapshot } from "../src/types/editor";
 import type { VisualCandidateValidationInput } from "../src/types/visual-validation";
@@ -173,7 +209,8 @@ function testValidSettings(): void {
       visualEditorEnabled: false,
       colorTheme: "forest",
       language: "zh",
-      showStartupNotice: true
+      showStartupNotice: true,
+      appearance: DEFAULT_CUSTOM_APPEARANCE_SETTINGS
     }
   );
 }
@@ -205,6 +242,1481 @@ function testLegacyAndInvalidValues(): void {
   );
 }
 
+function testAppearanceSettings(): void {
+  assert.deepEqual(
+    normalizeCustomAppearance(undefined),
+    DEFAULT_CUSTOM_APPEARANCE_SETTINGS
+  );
+  assert.equal(
+    normalizeVaultCssPath(" themes\\mermaid-box\\base.CSS "),
+    "themes/mermaid-box/base.CSS"
+  );
+  for (const invalid of [
+    "/absolute.css",
+    "C:\\notes\\theme.css",
+    "https://example.com/theme.css",
+    "../outside.css",
+    "themes/../outside.css",
+    "themes/readme.md",
+    "themes/theme.css?raw=1",
+    "themes/theme.css#fragment",
+    ""
+  ]) {
+    assert.equal(normalizeVaultCssPath(invalid), null, invalid);
+  }
+
+  assert.equal(normalizeAppearanceColor("#AbC"), "#aabbcc");
+  assert.equal(normalizeAppearanceColor("#123456"), "#123456");
+  assert.equal(normalizeAppearanceColor("rgb(1,2,3)"), "");
+  assert.equal(normalizeAppearanceColor("red"), "");
+  assert.equal(
+    normalizeAppearanceFontFamily("Inter, system-ui, sans-serif"),
+    "Inter, system-ui, sans-serif"
+  );
+  assert.equal(
+    normalizeAppearanceFontFamily("Inter; color: red"),
+    ""
+  );
+  assert.equal(
+    normalizeAppearanceFontFamily("url(https://example.com/font)"),
+    ""
+  );
+  assert.equal(normalizeAppearanceFontSize("14px"), "14px");
+  assert.equal(normalizeAppearanceFontSize("14"), "");
+  assert.equal(normalizeAppearanceFontSize("7px"), "");
+  assert.equal(normalizeAppearanceFontSize("73px"), "");
+
+  const normalized = normalizeCustomAppearance({
+    basic: {
+      edgeLabelBackground: "custom",
+      edgeLabelBackgroundColor: "invalid",
+      lineColor: "#fff",
+      nodeBorderColor: "#123456",
+      nodeTextColor: "#000",
+      fontFamily: " Inter ",
+      fontSize: "16px",
+      gridDefault: true
+    },
+    cssFiles: [
+      { path: "themes/base.css", enabled: true },
+      { path: "themes/base.css", enabled: false },
+      { path: "../outside.css", enabled: true }
+    ],
+    advancedCss: "  .x { color: red; }  "
+  });
+  assert.deepEqual(normalized.basic, {
+    edgeLabelBackground: "follow-theme",
+    edgeLabelBackgroundColor: "",
+    lineColor: "#ffffff",
+    nodeBorderColor: "#123456",
+    nodeTextColor: "#000000",
+    fontFamily: "Inter",
+    fontSize: "16px",
+    gridDefault: true
+  });
+  assert.equal(
+    normalizeCustomAppearance({
+      basic: {
+        edgeLabelBackground: "custom",
+        edgeLabelBackgroundColor: ""
+      }
+    }).basic.edgeLabelBackground,
+    "custom"
+  );
+  const migratedSettings = normalizeSettings({
+    appearance: {
+      basic: { gridDefault: true },
+      cssFiles: [{ path: "themes/base.css", enabled: false }]
+    }
+  });
+  assert.equal(migratedSettings.appearance.basic.gridDefault, true);
+  assert.equal(migratedSettings.appearance.basic.lineColor, "");
+  assert.deepEqual(migratedSettings.appearance.cssFiles, [
+    { path: "themes/base.css", enabled: false }
+  ]);
+  assert.deepEqual(normalized.cssFiles, [
+    { path: "themes/base.css", enabled: true }
+  ]);
+  assert.equal(normalized.advancedCss, ".x { color: red; }");
+
+  assert.deepEqual(
+    replaceCustomCssFilePath(
+      [
+        { path: "themes/base.css", enabled: false },
+        { path: "themes/old.css", enabled: true },
+        { path: "themes/mid.css", enabled: true },
+        { path: "themes/new.css", enabled: false }
+      ],
+      "themes/old.css",
+      "themes/new.css"
+    ),
+    [
+      { path: "themes/base.css", enabled: false },
+      { path: "themes/new.css", enabled: true },
+      { path: "themes/mid.css", enabled: true }
+    ]
+  );
+  assert.deepEqual(
+    replaceCustomCssFilePath(
+      [{ path: "themes/old.css", enabled: false }],
+      "themes/old.css",
+      "themes/new.css"
+    ),
+    [{ path: "themes/new.css", enabled: false }]
+  );
+}
+
+function testAppearanceCss(): void {
+  const basic: BasicAppearanceOverrides = {
+    edgeLabelBackground: "transparent",
+    edgeLabelBackgroundColor: "",
+    lineColor: "#112233",
+    nodeBorderColor: "#445566",
+    nodeTextColor: "#778899",
+    fontFamily: "Inter, sans-serif",
+    fontSize: "16px",
+    gridDefault: false
+  };
+  const basicCss = composeBasicAppearanceCss(basic);
+  assert.match(basicCss, /\.edgeLabel rect/);
+  assert.match(basicCss, /\.edgeLabel \.labelBkg/);
+  assert.match(basicCss, /fill: transparent/);
+  assert.match(basicCss, /background-color: transparent/);
+  assert.match(basicCss, /stroke: #112233/);
+  assert.match(basicCss, /\.flowchart-link/);
+  assert.match(basicCss, /\.edgePaths path/);
+  assert.match(basicCss, /\.arrowMarkerPath/);
+  assert.match(basicCss, /\.marker polygon/);
+  assert.match(basicCss, /stroke: #445566/);
+  assert.match(basicCss, /font-size: 16px/);
+  assert.doesNotMatch(basicCss, /!important/);
+
+  const customLabelCss = composeBasicAppearanceCss({
+    ...basic,
+    edgeLabelBackground: "custom",
+    edgeLabelBackgroundColor: "#abcdef"
+  });
+  assert.match(customLabelCss, /\.edgeLabel \.labelBkg/);
+  assert.match(customLabelCss, /background-color: #abcdef/);
+  assert.match(customLabelCss, /fill: #abcdef/);
+  assert.doesNotMatch(customLabelCss, /transparent/);
+
+  const compiled = composeAppearanceCss({
+    basicCss: ".base { color: red; }",
+    fileCss: [".file-one { color: green; }", ".file-two { color: blue; }"],
+    advancedCss: ".advanced { color: black; }"
+  });
+  assert.ok(compiled.css.startsWith(APPEARANCE_SCOPE_SELECTOR));
+  assert.ok(
+    compiled.css.indexOf(".base") < compiled.css.indexOf(".file-one")
+  );
+  assert.ok(
+    compiled.css.indexOf(".file-one") < compiled.css.indexOf(".file-two")
+  );
+  assert.ok(
+    compiled.css.indexOf(".file-two") < compiled.css.indexOf(".advanced")
+  );
+  assert.equal(
+    compiled.bytes,
+    readCssByteLength(compiled.css)
+  );
+  assert.equal(
+    composeAppearanceCss({
+      basicCss: "",
+      fileCss: [],
+      advancedCss: ""
+    }).css,
+    ""
+  );
+
+  const compiledState = compileAppearanceState({
+    basic: {
+      ...DEFAULT_CUSTOM_APPEARANCE_SETTINGS.basic,
+      lineColor: "#112233"
+    },
+    files: [
+      {
+        path: "themes/base.css",
+        enabled: true,
+        status: "loaded",
+        css: ".base { color: red; }",
+        bytes: 10
+      },
+      {
+        path: "themes/disabled.css",
+        enabled: false,
+        status: "loaded",
+        css: ".disabled { color: red; }",
+        bytes: 1
+      },
+      {
+        path: "themes/rejected.css",
+        enabled: true,
+        status: "rejected",
+        css: "",
+        bytes: 1,
+        detail: "url() is not allowed"
+      }
+    ],
+    advancedCss: ".advanced { color: blue; }"
+  });
+  assert.equal(compiledState.files[0].status, "loaded");
+  assert.equal(compiledState.files[1].status, "disabled");
+  assert.equal(compiledState.files[2].status, "rejected");
+  assert.equal(compiledState.advanced.status, "loaded");
+  assert.match(compiledState.css, /\.advanced/);
+
+  const largeFileCss = cssOfBytes(700 * 1024, ".large");
+  const oversizedFileCss = cssOfBytes(400 * 1024, ".oversized");
+  const smallFileCss = ".small { color: red; }";
+  const limited = compileAppearanceState({
+    basic: DEFAULT_CUSTOM_APPEARANCE_SETTINGS.basic,
+    files: [
+      {
+        path: "themes/large.css",
+        enabled: true,
+        status: "loaded",
+        css: largeFileCss,
+        bytes: readCssByteLength(largeFileCss)
+      },
+      {
+        path: "themes/oversized.css",
+        enabled: true,
+        status: "loaded",
+        css: oversizedFileCss,
+        bytes: readCssByteLength(oversizedFileCss)
+      },
+      {
+        path: "themes/small.css",
+        enabled: true,
+        status: "loaded",
+        css: smallFileCss,
+        bytes: readCssByteLength(smallFileCss)
+      }
+    ],
+    advancedCss: ".advanced { color: blue; }"
+  });
+  assert.equal(limited.files[0].status, "loaded");
+  assert.equal(limited.files[1].status, "total-limit");
+  assert.equal(limited.files[2].status, "loaded");
+  assert.equal(limited.advanced.status, "loaded");
+  assert.match(limited.css, /\.large/);
+  assert.doesNotMatch(limited.css, /\.oversized/);
+  assert.match(limited.css, /\.small/);
+  assert.match(limited.css, /\.advanced/);
+  assert.equal(limited.bytes, readCssByteLength(limited.css));
+  assert.ok(limited.bytes <= MAX_TOTAL_CSS_BYTES);
+
+  const wrapperBytes = readCssByteLength(
+    `${APPEARANCE_SCOPE_SELECTOR} {\n\n}`
+  );
+  const exactLimitCss = cssOfBytes(
+    MAX_TOTAL_CSS_BYTES - wrapperBytes,
+    ".limit"
+  );
+  assert.equal(
+    composeAppearanceCss({
+      basicCss: "",
+      fileCss: [exactLimitCss],
+      advancedCss: ""
+    }).bytes,
+    MAX_TOTAL_CSS_BYTES
+  );
+  const limitedAdvanced = compileAppearanceState({
+    basic: DEFAULT_CUSTOM_APPEARANCE_SETTINGS.basic,
+    files: [
+      {
+        path: "themes/limit.css",
+        enabled: true,
+        status: "loaded",
+        css: exactLimitCss,
+        bytes: readCssByteLength(exactLimitCss)
+      }
+    ],
+    advancedCss: ".advanced { color: blue; }"
+  });
+  assert.equal(limitedAdvanced.files[0].status, "loaded");
+  assert.equal(limitedAdvanced.advanced.status, "total-limit");
+  assert.doesNotMatch(limitedAdvanced.css, /\.advanced/);
+  assert.equal(
+    limitedAdvanced.bytes,
+    readCssByteLength(limitedAdvanced.css)
+  );
+  assert.ok(limitedAdvanced.bytes <= MAX_TOTAL_CSS_BYTES);
+}
+
+function cssOfBytes(targetBytes: number, selector: string): string {
+  const prefix = `${selector} { color: red; }\n/*`;
+  const suffix = "*/";
+  const overhead =
+    readCssByteLength(prefix) + readCssByteLength(suffix);
+  if (targetBytes < overhead) {
+    throw new Error("Target CSS size is too small for the test selector.");
+  }
+  return `${prefix}${"x".repeat(targetBytes - overhead)}${suffix}`;
+}
+
+function testMermaidSvgSelectorSpecificityDemotion(): void {
+  const svg = parseMermaidSvg(
+    [
+      '<svg xmlns="http://www.w3.org/2000/svg" id="diagram" viewBox="0 0 100 60">',
+      "<style>#diagram{font-size:14px;}#diagram .flowchart-link{stroke:#ff0000;}#diagram .labelBkg,#diagram p{background-color:#00ff00;filter:url(#diagram-drop-shadow);}@keyframes dash{to{stroke-dashoffset:0;}}</style>",
+      '<g class="edgePaths"><path class="flowchart-link"/></g>',
+      "</svg>"
+    ].join("")
+  );
+  const style = svg.querySelector("style");
+  assert.ok(style);
+  const demotedCss = style.textContent ?? "";
+  assert.doesNotMatch(demotedCss, /@layer/);
+  assert.doesNotMatch(demotedCss, /\.mermaid-box-viewer/);
+  assert.match(
+    demotedCss,
+    /^:where\(#diagram\)\[id\]\{font-size:14px;\}/
+  );
+  assert.match(
+    demotedCss,
+    /:where\(#diagram\)\[id\] \.flowchart-link\{stroke:#ff0000;\}/
+  );
+  assert.match(
+    demotedCss,
+    /:where\(#diagram\)\[id\] \.labelBkg,:where\(#diagram\)\[id\] p\{/
+  );
+  assert.match(demotedCss, /filter:url\(#diagram-drop-shadow\)/);
+  assert.match(
+    demotedCss,
+    /@keyframes dash\{to\{stroke-dashoffset:0;\}\}/
+  );
+  const selectorCount = (demotedCss.match(/:where\(#diagram\)\[id\]/g) ?? [])
+    .length;
+  assert.equal(selectorCount, 4);
+
+  const serialized = new XMLSerializer().serializeToString(svg);
+  const reparsed = parseMermaidSvg(serialized);
+  const reparsedStyle = reparsed.querySelector("style");
+  assert.ok(reparsedStyle);
+  const reparsedCss = reparsedStyle.textContent ?? "";
+  assert.equal(
+    (reparsedCss.match(/:where\(#diagram\)\[id\]/g) ?? []).length,
+    selectorCount
+  );
+  assert.doesNotMatch(reparsedCss, /:where\(:where/);
+}
+
+function testAppearanceCssSecurity(): void {
+  for (const forbidden of [
+    "@import url(https://example.com/theme.css);",
+    ".x { background: url(https://example.com/a.png); }",
+    ".x { background: image-set(\"https://example.com/a.png\" 1x); }",
+    ".x { width: expression(alert(1)); }",
+    ".x { behavior: url(#default#time2); }",
+    ".x { -moz-binding: url(#x); }",
+    ".x { color: red !important; }",
+    "@font-face { font-family: X; src: local(X); }",
+    "@charset \"utf-8\";",
+    ".x { color: red;",
+    ".x { color: javascript:alert(1); }",
+    String.raw`.x { background: u\72l(https://example.com/a.png); }`,
+    String.raw`@\69 mport url(https://example.com/a.css);`
+  ]) {
+    const result = sanitizeAppearanceCss(
+      forbidden,
+      MAX_ADVANCED_CSS_BYTES
+    );
+    assert.equal(result.ok, false, forbidden);
+    if (!result.ok) {
+      assert.equal(result.status, "rejected", forbidden);
+    }
+  }
+
+  const allowed = [
+    ".behavior { color: red; }",
+    ".behavior:hover { color: red; }",
+    ".javascript:hover { color: red; }",
+    "@media (min-width: 480px) { .x { color: red; } }",
+    "@supports (display: grid) { .x { display: grid; } }",
+    "@container (min-width: 20rem) { .x { color: red; } }"
+  ];
+  for (const css of allowed) {
+    assert.equal(
+      sanitizeAppearanceCss(css, MAX_ADVANCED_CSS_BYTES).ok,
+      true,
+      css
+    );
+  }
+
+  const empty = sanitizeAppearanceCss("  ", MAX_ADVANCED_CSS_BYTES);
+  assert.deepEqual(empty, { ok: true, css: "", bytes: 0 });
+  const tooLarge = sanitizeAppearanceCss(
+    "x".repeat(MAX_ADVANCED_CSS_BYTES + 1),
+    MAX_ADVANCED_CSS_BYTES
+  );
+  assert.equal(tooLarge.ok, false);
+  if (!tooLarge.ok) {
+    assert.equal(tooLarge.status, "too-large");
+  }
+  assert.ok(MAX_CSS_FILE_BYTES > MAX_ADVANCED_CSS_BYTES);
+  assert.ok(MAX_TOTAL_CSS_BYTES >= MAX_CSS_FILE_BYTES);
+}
+
+function testAppearanceRendererConfig(): void {
+  const basic: BasicAppearanceOverrides = {
+    ...DEFAULT_CUSTOM_APPEARANCE_SETTINGS.basic,
+    edgeLabelBackground: "custom",
+    edgeLabelBackgroundColor: "#abcdef",
+    lineColor: "#112233",
+    nodeBorderColor: "#445566",
+    fontFamily: "Appearance Sans",
+    fontSize: "18px"
+  };
+  const officialAppearance = createMermaidAppearanceConfig(
+    basic,
+    "official"
+  );
+  assert.equal(officialAppearance.fontFamily, "Appearance Sans");
+  assert.equal(officialAppearance.fontSizePx, 18);
+  assert.equal(
+    officialAppearance.themeVariables.fontFamily,
+    "Appearance Sans"
+  );
+  assert.equal(officialAppearance.themeVariables.fontSize, "18px");
+  assert.equal(officialAppearance.themeVariables.lineColor, undefined);
+  assert.equal(
+    officialAppearance.themeVariables.edgeLabelBackground,
+    undefined
+  );
+
+  const officialConfig = createMermaidConfig("official", {
+    dark: false,
+    fontFamily: "Obsidian Sans",
+    appearance: officialAppearance
+  });
+  assert.equal(officialConfig.securityLevel, "strict");
+  assert.equal(officialConfig.theme, undefined);
+  assert.equal(officialConfig.fontFamily, "Appearance Sans");
+  assert.equal(officialConfig.themeVariables?.fontSize, "18px");
+
+  const forestAppearance = createMermaidAppearanceConfig(basic, "forest");
+  assert.equal(forestAppearance.themeVariables.lineColor, "#112233");
+  assert.equal(forestAppearance.themeVariables.nodeBorder, "#445566");
+  assert.equal(
+    forestAppearance.themeVariables.edgeLabelBackground,
+    "#abcdef"
+  );
+  const forestConfig = createMermaidConfig("forest", {
+    dark: false,
+    fontFamily: "Obsidian Sans",
+    appearance: forestAppearance
+  });
+  assert.equal(forestConfig.theme, "forest");
+  assert.equal(forestConfig.themeVariables?.lineColor, "#112233");
+  assert.notEqual(
+    officialAppearance.signature,
+    forestAppearance.signature
+  );
+
+  const obsidianConfig = createMermaidConfig("obsidian", {
+    dark: false,
+    fontFamily: "Obsidian Sans",
+    palette,
+    appearance: forestAppearance
+  });
+  assert.equal(obsidianConfig.theme, "base");
+  assert.equal(obsidianConfig.themeVariables?.lineColor, "#112233");
+  assert.equal(obsidianConfig.themeVariables?.fontFamily, "Appearance Sans");
+  assert.equal(obsidianConfig.themeVariables?.background, palette.background);
+}
+
+function testAppearanceStyleElement(): void {
+  const dom = new JSDOM("<!doctype html><html><head></head><body></body></html>");
+  const style = new AppearanceStyleElement(dom.window.document);
+  style.setCss(`${APPEARANCE_SCOPE_SELECTOR} { color: red; }`);
+  const element =
+    dom.window.document.head.querySelector<HTMLStyleElement>(
+      "style[data-mermaid-box-appearance]"
+    );
+  assert.ok(element);
+  assert.match(element.textContent ?? "", /color: red/);
+  style.setCss(`${APPEARANCE_SCOPE_SELECTOR} { color: blue; }`);
+  assert.match(element.textContent ?? "", /color: blue/);
+  element.remove();
+  style.setCss(`${APPEARANCE_SCOPE_SELECTOR} { color: blue; }`);
+  assert.ok(
+    dom.window.document.head.querySelector(
+      "style[data-mermaid-box-appearance]"
+    )
+  );
+  style.clear();
+  assert.equal(
+    dom.window.document.head.querySelector(
+      "style[data-mermaid-box-appearance]"
+    ),
+    null
+  );
+  style.destroy();
+  dom.window.close();
+}
+
+function testAppearanceViewerRegistry(): void {
+  const registry = new AppearanceViewerRegistry();
+  let firstMeasures = 0;
+  let secondMeasures = 0;
+  let firstGrid: boolean | null = null;
+  let secondGrid: boolean | null = null;
+  const first: AppearanceAwareViewer = {
+    requestMeasure: () => {
+      firstMeasures += 1;
+    },
+    setDefaultGridEnabled: (enabled) => {
+      firstGrid = enabled;
+    }
+  };
+  const second: AppearanceAwareViewer = {
+    requestMeasure: () => {
+      secondMeasures += 1;
+    },
+    setDefaultGridEnabled: (enabled) => {
+      secondGrid = enabled;
+    }
+  };
+  const unregisterFirst = registry.register(first);
+  registry.register(second);
+  registry.requestMeasureAll();
+  registry.applyGridDefault(true);
+  assert.equal(firstMeasures, 1);
+  assert.equal(secondMeasures, 1);
+  assert.equal(firstGrid, true);
+  assert.equal(secondGrid, true);
+  unregisterFirst();
+  registry.requestMeasureAll();
+  assert.equal(firstMeasures, 1);
+  assert.equal(secondMeasures, 2);
+  registry.clear();
+  registry.requestMeasureAll();
+  assert.equal(secondMeasures, 2);
+}
+
+interface FakeCssEntry {
+  readonly content: string;
+  readonly size?: number;
+  readonly kind?: "file" | "folder";
+}
+
+interface FakeReadGate {
+  readonly promise: Promise<void>;
+  readonly release: () => void;
+}
+
+class FakeCssAdapter {
+  readonly entries = new Map<string, FakeCssEntry>();
+  readonly statErrors = new Map<string, string>();
+  readonly readErrors = new Map<string, string>();
+  readonly statCalls: string[] = [];
+  readonly readCalls: string[] = [];
+  private readonly readGates = new Map<string, FakeReadGate[]>();
+
+  put(
+    path: string,
+    content: string,
+    options: { readonly size?: number; readonly kind?: "file" | "folder" } = {}
+  ): void {
+    this.entries.set(path, { content, ...options });
+    this.statErrors.delete(path);
+    this.readErrors.delete(path);
+  }
+
+  remove(path: string): void {
+    this.entries.delete(path);
+  }
+
+  deferNextRead(path: string): () => void {
+    let release = (): void => undefined;
+    const promise = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const gates = this.readGates.get(path) ?? [];
+    gates.push({ promise, release });
+    this.readGates.set(path, gates);
+    return release;
+  }
+
+  stat = async (
+    path: string
+  ): Promise<{ readonly type: "file" | "folder"; readonly size: number } | null> => {
+    this.statCalls.push(path);
+    const statError = this.statErrors.get(path);
+    if (statError) {
+      throw new Error(statError);
+    }
+    const entry = this.entries.get(path);
+    if (!entry) {
+      return null;
+    }
+    return {
+      type: entry.kind ?? "file",
+      size: entry.size ?? readCssByteLength(entry.content)
+    };
+  };
+
+  read = async (path: string): Promise<string> => {
+    this.readCalls.push(path);
+    const entry = this.entries.get(path);
+    const readError = this.readErrors.get(path);
+    const gate = this.readGates.get(path)?.shift();
+    if (gate) {
+      await gate.promise;
+    }
+    if (readError) {
+      throw new Error(readError);
+    }
+    if (!entry) {
+      throw new Error(`Missing fake file: ${path}`);
+    }
+    return entry.content;
+  };
+}
+
+type FakeVaultListener = (...args: unknown[]) => void;
+
+interface FakeVaultBridge {
+  readonly app: App;
+  emit(event: "modify" | "create" | "delete", file: { readonly path: string }): void;
+  emitRename(file: { readonly path: string }, oldPath: string): void;
+}
+
+function createFakeVaultApp(adapter: FakeCssAdapter): FakeVaultBridge {
+  const listeners = new Map<string, FakeVaultListener[]>();
+  const vault = {
+    adapter,
+    on(event: string, callback: FakeVaultListener): EventRef {
+      const current = listeners.get(event) ?? [];
+      current.push(callback);
+      listeners.set(event, current);
+      return {} as EventRef;
+    }
+  };
+  const emit = (event: string, ...args: unknown[]): void => {
+    for (const listener of listeners.get(event) ?? []) {
+      listener(...args);
+    }
+  };
+  return {
+    app: { vault } as unknown as App,
+    emit: (event, file) => emit(event, file),
+    emitRename: (file, oldPath) => emit("rename", file, oldPath)
+  };
+}
+
+interface AppearanceHarnessState {
+  appearance: CustomAppearanceSettings;
+  colorTheme: DiagramColorTheme;
+  saveCalls: number;
+  failSave: boolean;
+  cssAppliedCalls: number;
+  basicChanged: BasicAppearanceOverrides[];
+  renderConfigCalls: number;
+}
+
+interface AppearanceHarnessOptions {
+  readonly appearance?: {
+    readonly basic?: Partial<BasicAppearanceOverrides>;
+    readonly cssFiles?: readonly CustomCssFileRef[];
+    readonly advancedCss?: string;
+  };
+  readonly colorTheme?: DiagramColorTheme;
+}
+
+interface AppearanceHarness {
+  readonly adapter: FakeCssAdapter;
+  readonly bridge: FakeVaultBridge;
+  readonly controller: CustomAppearanceController;
+  readonly state: AppearanceHarnessState;
+}
+
+function createAppearanceHarness(
+  options: AppearanceHarnessOptions = {}
+): AppearanceHarness {
+  const adapter = new FakeCssAdapter();
+  const bridge = createFakeVaultApp(adapter);
+  const state: AppearanceHarnessState = {
+    appearance: normalizeCustomAppearance({
+      basic: options.appearance?.basic ?? {},
+      cssFiles: options.appearance?.cssFiles ?? [],
+      advancedCss: options.appearance?.advancedCss ?? ""
+    }),
+    colorTheme: options.colorTheme ?? "obsidian",
+    saveCalls: 0,
+    failSave: false,
+    cssAppliedCalls: 0,
+    basicChanged: [],
+    renderConfigCalls: 0
+  };
+  const controller = new CustomAppearanceController({
+    app: bridge.app,
+    registerEvent: () => undefined,
+    getAppearance: () => state.appearance,
+    applyAppearance: (appearance) => {
+      state.appearance = appearance;
+    },
+    saveAppearance: async () => {
+      state.saveCalls += 1;
+      if (state.failSave) {
+        throw new Error("simulated save failure");
+      }
+    },
+    getColorTheme: () => state.colorTheme,
+    onCssApplied: () => {
+      state.cssAppliedCalls += 1;
+    },
+    onBasicChanged: (basic) => {
+      state.basicChanged.push(basic);
+    },
+    onRenderConfigChanged: () => {
+      state.renderConfigCalls += 1;
+    }
+  });
+  return { adapter, bridge, controller, state };
+}
+
+function createAppearanceTestDom(): {
+  readonly dom: { readonly window: JsdomWindowLike };
+  readonly restoreGlobals: () => void;
+} {
+  const dom = new JSDOM(
+    "<!doctype html><html><head></head><body><div id=\"obsidian-ui\">keep</div></body></html>"
+  );
+  const restoreGlobals = installMermaidDomGlobals(dom);
+  return { dom, restoreGlobals };
+}
+
+function appearanceStyleText(doc: Document): string {
+  return (
+    doc.head.querySelector<HTMLStyleElement>(
+      "style[data-mermaid-box-appearance]"
+    )?.textContent ?? ""
+  );
+}
+
+function appearanceStyleElementCount(doc: Document): number {
+  return doc.head.querySelectorAll("style[data-mermaid-box-appearance]").length;
+}
+
+async function waitForDomDelay(
+  dom: { readonly window: JsdomWindowLike },
+  milliseconds: number
+): Promise<void> {
+  await new Promise<void>((resolve) => {
+    dom.window.setTimeout(resolve, milliseconds);
+  });
+}
+
+async function testCssFileCache(): Promise<void> {
+  const adapter = new FakeCssAdapter();
+  const bridge = createFakeVaultApp(adapter);
+  const cache = new CssFileCache(bridge.app);
+
+  const missing = await cache.read("themes/missing.css");
+  assert.deepEqual(missing, { status: "missing", css: "", bytes: 0 });
+
+  adapter.put("themes/folder.css", "", { kind: "folder" });
+  assert.equal((await cache.read("themes/folder.css")).status, "missing");
+
+  adapter.put("themes/large.css", ".large { color: red; }", {
+    size: MAX_CSS_FILE_BYTES + 1
+  });
+  const readsBeforeLarge = adapter.readCalls.length;
+  const tooLarge = await cache.read("themes/large.css");
+  assert.equal(tooLarge.status, "too-large");
+  assert.equal(tooLarge.bytes, MAX_CSS_FILE_BYTES + 1);
+  assert.equal(tooLarge.css, "");
+  assert.equal(adapter.readCalls.length, readsBeforeLarge);
+
+  adapter.put("themes/stat-error.css", ".ignored { color: red; }");
+  adapter.statErrors.set("themes/stat-error.css", "permission denied");
+  const statError = await cache.read("themes/stat-error.css");
+  assert.equal(statError.status, "read-error");
+  assert.match(statError.detail ?? "", /permission denied/);
+
+  adapter.put("themes/read-error.css", ".ignored { color: red; }");
+  adapter.readErrors.set("themes/read-error.css", "disk offline");
+  const readError = await cache.read("themes/read-error.css");
+  assert.equal(readError.status, "read-error");
+  assert.match(readError.detail ?? "", /disk offline/);
+  assert.equal(readError.css, "");
+
+  adapter.put(
+    "themes/import.css",
+    "@import url(https://example.com/theme.css);"
+  );
+  const rejectedImport = await cache.read("themes/import.css");
+  assert.equal(rejectedImport.status, "rejected");
+  assert.match(rejectedImport.detail ?? "", /@import/);
+  assert.equal(rejectedImport.css, "");
+
+  adapter.put(
+    "themes/url.css",
+    ".x { background: url(https://example.com/a.png); }"
+  );
+  const rejectedUrl = await cache.read("themes/url.css");
+  assert.equal(rejectedUrl.status, "rejected");
+  assert.match(rejectedUrl.detail ?? "", /url/);
+
+  adapter.put("themes/ok.css", "  .ok { color: green; }  ");
+  const loaded = await cache.read("themes/ok.css");
+  assert.deepEqual(loaded, {
+    status: "loaded",
+    css: ".ok { color: green; }",
+    bytes: readCssByteLength(".ok { color: green; }")
+  });
+
+  cache.set("themes/a.css", {
+    status: "loaded",
+    css: ".a { color: red; }",
+    bytes: readCssByteLength(".a { color: red; }")
+  });
+  cache.set("themes/b.css", {
+    status: "loaded",
+    css: ".b { color: blue; }",
+    bytes: readCssByteLength(".b { color: blue; }")
+  });
+  assert.equal(cache.get("themes/a.css")?.status, "loaded");
+  cache.retain(new Set(["themes/a.css"]));
+  assert.ok(cache.get("themes/a.css"));
+  assert.equal(cache.get("themes/b.css"), undefined);
+  cache.markMissing("themes/a.css");
+  assert.deepEqual(cache.get("themes/a.css"), {
+    status: "missing",
+    css: "",
+    bytes: 0
+  });
+  cache.delete("themes/a.css");
+  assert.equal(cache.get("themes/a.css"), undefined);
+}
+
+async function testCustomAppearanceControllerFiles(): Promise<void> {
+  const { dom, restoreGlobals } = createAppearanceTestDom();
+  const { adapter, controller, state } = createAppearanceHarness();
+  try {
+    controller.setActive(true);
+    assert.equal(await controller.addCssFile("/absolute.css"), "invalid");
+    assert.equal(await controller.addCssFile("themes/readme.md"), "invalid");
+    assert.equal(await controller.addCssFile("themes/../escape.css"), "invalid");
+    assert.equal(state.saveCalls, 0);
+
+    adapter.put("themes/a.css", ".a { color: red; }");
+    adapter.put("themes/b.css", ".b { color: green; }");
+    adapter.put("themes/c.css", ".c { color: blue; }");
+    assert.equal(await controller.addCssFile("themes/a.css"), "added");
+    assert.equal(await controller.addCssFile("themes/b.css"), "added");
+    assert.equal(await controller.addCssFile("themes/c.css"), "added");
+    assert.equal(await controller.addCssFile("themes/a.css"), "duplicate");
+    assert.equal(await controller.addCssFile("themes\\a.css"), "duplicate");
+    assert.deepEqual(adapter.readCalls, [
+      "themes/a.css",
+      "themes/b.css",
+      "themes/c.css"
+    ]);
+    assert.deepEqual(
+      controller.getSnapshot().files.map((file) => [file.path, file.status]),
+      [
+        ["themes/a.css", "loaded"],
+        ["themes/b.css", "loaded"],
+        ["themes/c.css", "loaded"]
+      ]
+    );
+
+    const doc = dom.window.document;
+    const initialStyle = appearanceStyleText(doc);
+    assert.ok(initialStyle.startsWith(APPEARANCE_SCOPE_SELECTOR));
+    assert.ok(initialStyle.indexOf(".a") < initialStyle.indexOf(".b"));
+    assert.ok(initialStyle.indexOf(".b") < initialStyle.indexOf(".c"));
+    assert.equal(appearanceStyleElementCount(doc), 1);
+    assert.equal(
+      doc.body.querySelector("#obsidian-ui")?.textContent,
+      "keep"
+    );
+    assert.equal(doc.body.querySelectorAll("style").length, 0);
+    assert.equal(state.saveCalls, 3);
+
+    const readsBeforeDisable = adapter.readCalls.length;
+    await controller.setCssFileEnabled("themes/a.css", false);
+    assert.equal(adapter.readCalls.length, readsBeforeDisable);
+    assert.equal(controller.getSnapshot().files[0].status, "disabled");
+    assert.doesNotMatch(appearanceStyleText(doc), /\.a\b/);
+    assert.deepEqual(state.appearance.cssFiles[0], {
+      path: "themes/a.css",
+      enabled: false
+    });
+
+    await controller.setCssFileEnabled("themes/a.css", true);
+    assert.equal(
+      adapter.readCalls.filter((path) => path === "themes/a.css").length,
+      2
+    );
+    assert.equal(controller.getSnapshot().files[0].status, "loaded");
+    assert.match(appearanceStyleText(doc), /\.a\b/);
+
+    await controller.moveCssFile("themes/c.css", -1);
+    await controller.moveCssFile("themes/c.css", -1);
+    assert.deepEqual(
+      state.appearance.cssFiles.map((file) => file.path),
+      ["themes/c.css", "themes/a.css", "themes/b.css"]
+    );
+    const reorderedStyle = appearanceStyleText(doc);
+    assert.ok(reorderedStyle.indexOf(".c") < reorderedStyle.indexOf(".a"));
+    assert.ok(reorderedStyle.indexOf(".a") < reorderedStyle.indexOf(".b"));
+    await controller.moveCssFile("themes/c.css", -1);
+    await controller.moveCssFile("themes/unknown.css", 1);
+    assert.deepEqual(
+      state.appearance.cssFiles.map((file) => file.path),
+      ["themes/c.css", "themes/a.css", "themes/b.css"]
+    );
+
+    await controller.removeCssFile("themes/a.css");
+    assert.deepEqual(
+      state.appearance.cssFiles.map((file) => file.path),
+      ["themes/c.css", "themes/b.css"]
+    );
+    assert.equal(controller.getSnapshot().files.length, 2);
+    assert.doesNotMatch(appearanceStyleText(doc), /\.a\b/);
+    assert.equal(
+      adapter.readCalls.filter((path) => path === "themes/a.css").length,
+      2
+    );
+
+    adapter.put(
+      "themes/bad.css",
+      "@import url(https://example.com/theme.css);"
+    );
+    adapter.put("themes/large.css", ".large { color: red; }", {
+      size: MAX_CSS_FILE_BYTES + 1
+    });
+    adapter.put("themes/dir.css", "", { kind: "folder" });
+    adapter.put("themes/read-error.css", ".broken { color: red; }");
+    adapter.readErrors.set("themes/read-error.css", "read failed");
+    for (const path of [
+      "themes/bad.css",
+      "themes/large.css",
+      "themes/dir.css",
+      "themes/missing.css",
+      "themes/read-error.css"
+    ]) {
+      assert.equal(await controller.addCssFile(path), "added");
+    }
+    assert.deepEqual(
+      controller.getSnapshot().files.map((file) => [file.path, file.status]),
+      [
+        ["themes/c.css", "loaded"],
+        ["themes/b.css", "loaded"],
+        ["themes/bad.css", "rejected"],
+        ["themes/large.css", "too-large"],
+        ["themes/dir.css", "missing"],
+        ["themes/missing.css", "missing"],
+        ["themes/read-error.css", "read-error"]
+      ]
+    );
+    assert.equal(state.appearance.cssFiles.length, 7);
+    const withErrorsStyle = appearanceStyleText(doc);
+    assert.match(withErrorsStyle, /\.b\b/);
+    assert.match(withErrorsStyle, /\.c\b/);
+    assert.doesNotMatch(withErrorsStyle, /\.large/);
+    assert.doesNotMatch(withErrorsStyle, /\.broken/);
+
+    state.failSave = true;
+    await controller.setBasic({ lineColor: "#112233" });
+    assert.equal(controller.getSnapshot().saveFailed, true);
+    assert.match(appearanceStyleText(doc), /stroke: #112233/);
+    state.failSave = false;
+    await controller.setBasic({ lineColor: "#445566" });
+    assert.equal(controller.getSnapshot().saveFailed, false);
+  } finally {
+    controller.dispose();
+    restoreGlobals();
+    dom.window.close();
+  }
+}
+
+async function testCustomAppearanceControllerRename(): Promise<void> {
+  const { dom, restoreGlobals } = createAppearanceTestDom();
+  const { adapter, bridge, controller, state } = createAppearanceHarness({
+    appearance: {
+      cssFiles: [
+        { path: "themes/base.css", enabled: false },
+        { path: "themes/old.css", enabled: true },
+        { path: "themes/mid.css", enabled: true },
+        { path: "themes/new.css", enabled: false }
+      ]
+    }
+  });
+  try {
+    adapter.put("themes/base.css", ".base { color: red; }");
+    adapter.put("themes/old.css", ".old { color: green; }");
+    adapter.put("themes/mid.css", ".mid { color: blue; }");
+    adapter.put("themes/new.css", ".new { color: black; }");
+    controller.setActive(true);
+    controller.initialize();
+    await waitForCondition(
+      () =>
+        controller.getSnapshot().files[1].status === "loaded" &&
+        controller.getSnapshot().files[2].status === "loaded",
+      dom
+    );
+    assert.equal(
+      adapter.readCalls.filter((path) => path === "themes/old.css").length,
+      1
+    );
+    assert.equal(
+      adapter.readCalls.filter((path) => path === "themes/mid.css").length,
+      1
+    );
+    assert.equal(adapter.readCalls.includes("themes/base.css"), false);
+    assert.equal(adapter.readCalls.includes("themes/new.css"), false);
+
+    adapter.put("themes/renamed/mid.css", ".mid { color: blue; }");
+    bridge.emitRename({ path: "themes/renamed/mid.css" }, "themes/mid.css");
+    await waitForCondition(
+      () =>
+        state.appearance.cssFiles[2]?.path === "themes/renamed/mid.css" &&
+        controller.getSnapshot().files[2]?.path === "themes/renamed/mid.css" &&
+        controller.getSnapshot().files[2]?.status === "loaded",
+      dom
+    );
+    assert.deepEqual(
+      state.appearance.cssFiles.map((file) => [file.path, file.enabled]),
+      [
+        ["themes/base.css", false],
+        ["themes/old.css", true],
+        ["themes/renamed/mid.css", true],
+        ["themes/new.css", false]
+      ]
+    );
+    assert.equal(
+      adapter.readCalls.filter((path) => path === "themes/mid.css").length,
+      1
+    );
+    assert.equal(
+      adapter.readCalls.filter((path) => path === "themes/renamed/mid.css")
+        .length,
+      1
+    );
+    assert.match(appearanceStyleText(dom.window.document), /\.mid/);
+
+    bridge.emitRename({ path: "themes/new.css" }, "themes/old.css");
+    await waitForCondition(
+      () =>
+        state.appearance.cssFiles.length === 3 &&
+        state.appearance.cssFiles[1]?.path === "themes/new.css" &&
+        controller.getSnapshot().files[1]?.path === "themes/new.css" &&
+        controller.getSnapshot().files[1]?.status === "loaded",
+      dom
+    );
+    assert.deepEqual(
+      state.appearance.cssFiles.map((file) => [file.path, file.enabled]),
+      [
+        ["themes/base.css", false],
+        ["themes/new.css", true],
+        ["themes/renamed/mid.css", true]
+      ]
+    );
+    const mergedStyle = appearanceStyleText(dom.window.document);
+    assert.doesNotMatch(mergedStyle, /\.old/);
+    assert.match(mergedStyle, /\.new/);
+    assert.equal(
+      adapter.readCalls.filter((path) => path === "themes/new.css").length,
+      1
+    );
+
+    bridge.emitRename({ path: "themes/mid.txt" }, "themes/renamed/mid.css");
+    await waitForCondition(
+      () =>
+        controller.getSnapshot().files[2]?.path === "themes/renamed/mid.css" &&
+        controller.getSnapshot().files[2]?.status === "missing",
+      dom
+    );
+    assert.equal(
+      state.appearance.cssFiles[2]?.path,
+      "themes/renamed/mid.css"
+    );
+    assert.doesNotMatch(appearanceStyleText(dom.window.document), /\.mid/);
+
+    const savesBeforeUntracked = state.saveCalls;
+    bridge.emitRename(
+      { path: "themes/untracked.css" },
+      "themes/not-configured.css"
+    );
+    await waitForDomTurn(dom);
+    assert.equal(state.saveCalls, savesBeforeUntracked);
+  } finally {
+    controller.dispose();
+    restoreGlobals();
+    dom.window.close();
+  }
+}
+
+async function testCustomAppearanceControllerLiveUpdates(): Promise<void> {
+  const { dom, restoreGlobals } = createAppearanceTestDom();
+  const { adapter, bridge, controller, state } = createAppearanceHarness();
+  try {
+    controller.setActive(true);
+    adapter.put("themes/a.css", ".v1 { color: red; }");
+    assert.equal(await controller.addCssFile("themes/a.css"), "added");
+    const doc = dom.window.document;
+    assert.match(appearanceStyleText(doc), /\.v1/);
+
+    adapter.put("themes/a.css", ".v2 { color: green; }");
+    const readsBeforeModify = adapter.readCalls.length;
+    bridge.emit("modify", { path: "themes/a.css" });
+    await waitForDomTurn(dom);
+    assert.equal(adapter.readCalls.length, readsBeforeModify);
+    assert.match(appearanceStyleText(doc), /\.v1/);
+    await waitForCondition(
+      () => appearanceStyleText(doc).includes(".v2"),
+      dom
+    );
+    assert.equal(adapter.readCalls.length, readsBeforeModify + 1);
+    assert.doesNotMatch(appearanceStyleText(doc), /\.v1/);
+
+    adapter.put("themes/a.css", ".v3 { color: blue; }");
+    const readsBeforeRapid = adapter.readCalls.length;
+    bridge.emit("modify", { path: "themes/a.css" });
+    await waitForDomDelay(dom, 120);
+    assert.equal(adapter.readCalls.length, readsBeforeRapid);
+    adapter.put("themes/a.css", ".v4 { color: purple; }");
+    bridge.emit("modify", { path: "themes/a.css" });
+    await waitForDomDelay(dom, 120);
+    assert.equal(adapter.readCalls.length, readsBeforeRapid);
+    await waitForCondition(
+      () => appearanceStyleText(doc).includes(".v4"),
+      dom
+    );
+    assert.equal(adapter.readCalls.length, readsBeforeRapid + 1);
+    assert.doesNotMatch(appearanceStyleText(doc), /\.v3/);
+
+    await controller.setCssFileEnabled("themes/a.css", false);
+    const readsWhileDisabled = adapter.readCalls.length;
+    bridge.emit("modify", { path: "themes/a.css" });
+    await waitForDomDelay(dom, 260);
+    assert.equal(adapter.readCalls.length, readsWhileDisabled);
+    await controller.setCssFileEnabled("themes/a.css", true);
+    assert.equal(controller.getSnapshot().files[0].status, "loaded");
+
+    adapter.remove("themes/a.css");
+    bridge.emit("delete", { path: "themes/a.css" });
+    assert.equal(controller.getSnapshot().files[0].status, "missing");
+    assert.doesNotMatch(appearanceStyleText(doc), /\.v4/);
+    assert.equal(state.appearance.cssFiles.length, 1);
+
+    adapter.put("themes/a.css", ".restored { color: teal; }");
+    bridge.emit("create", { path: "themes/a.css" });
+    await waitForCondition(
+      () => appearanceStyleText(doc).includes(".restored"),
+      dom
+    );
+    assert.equal(controller.getSnapshot().files[0].status, "loaded");
+
+    const savesBeforeAdvanced = state.saveCalls;
+    controller.scheduleAdvancedCss(".adv-one { color: red; }");
+    controller.scheduleAdvancedCss(".adv-two { color: blue; }");
+    await waitForDomTurn(dom);
+    assert.equal(state.appearance.advancedCss, "");
+    assert.equal(state.saveCalls, savesBeforeAdvanced);
+    await waitForCondition(
+      () =>
+        state.appearance.advancedCss === ".adv-two { color: blue; }" &&
+        state.saveCalls === savesBeforeAdvanced + 1,
+      dom
+    );
+    assert.match(appearanceStyleText(doc), /\.adv-two/);
+    assert.doesNotMatch(appearanceStyleText(doc), /\.adv-one/);
+
+    controller.scheduleAdvancedCss(".flush-me { color: black; }");
+    await controller.flushAdvancedCss();
+    assert.equal(
+      state.appearance.advancedCss,
+      ".flush-me { color: black; }"
+    );
+    await waitForDomDelay(dom, 300);
+    assert.equal(state.saveCalls, savesBeforeAdvanced + 2);
+    assert.match(appearanceStyleText(doc), /\.flush-me/);
+
+    controller.scheduleAdvancedCss(
+      "@import url(https://example.com/theme.css);"
+    );
+    await controller.flushAdvancedCss();
+    assert.equal(controller.getSnapshot().advanced.status, "rejected");
+    assert.equal(
+      state.appearance.advancedCss,
+      "@import url(https://example.com/theme.css);"
+    );
+    assert.doesNotMatch(appearanceStyleText(doc), /@import/);
+    assert.doesNotMatch(appearanceStyleText(doc), /\.flush-me/);
+    assert.match(appearanceStyleText(doc), /\.restored/);
+
+    await controller.restoreAdvancedCss();
+    assert.equal(state.appearance.advancedCss, "");
+    assert.equal(controller.getSnapshot().advanced.status, "empty");
+    assert.doesNotMatch(appearanceStyleText(doc), /\.flush-me/);
+  } finally {
+    controller.dispose();
+    restoreGlobals();
+    dom.window.close();
+  }
+}
+
+async function testCustomAppearanceControllerAsyncRaces(): Promise<void> {
+  const { dom, restoreGlobals } = createAppearanceTestDom();
+  const first = createAppearanceHarness({
+    appearance: {
+      cssFiles: [{ path: "themes/race.css", enabled: true }]
+    }
+  });
+  const second = createAppearanceHarness({
+    appearance: {
+      cssFiles: [{ path: "themes/toggle.css", enabled: true }]
+    }
+  });
+  try {
+    first.adapter.put("themes/race.css", ".stale { color: red; }");
+    const releaseFirst = first.adapter.deferNextRead("themes/race.css");
+    first.controller.setActive(true);
+    first.controller.initialize();
+    await waitForCondition(() => first.adapter.readCalls.length === 1, dom);
+
+    first.adapter.put("themes/race.css", ".fresh { color: green; }");
+    const releaseSecond = first.adapter.deferNextRead("themes/race.css");
+    first.bridge.emit("create", { path: "themes/race.css" });
+    await waitForCondition(() => first.adapter.readCalls.length === 2, dom);
+    releaseSecond();
+    await waitForCondition(
+      () => appearanceStyleText(dom.window.document).includes(".fresh"),
+      dom
+    );
+    releaseFirst();
+    await waitForDomDelay(dom, 80);
+    const raceStyle = appearanceStyleText(dom.window.document);
+    assert.match(raceStyle, /\.fresh/);
+    assert.doesNotMatch(raceStyle, /\.stale/);
+    assert.equal(first.controller.getSnapshot().files[0].status, "loaded");
+    first.controller.dispose();
+
+    second.adapter.put("themes/toggle.css", ".stale-toggle { color: red; }");
+    const releaseToggle = second.adapter.deferNextRead("themes/toggle.css");
+    second.controller.setActive(true);
+    second.controller.initialize();
+    await waitForCondition(() => second.adapter.readCalls.length === 1, dom);
+    await second.controller.setCssFileEnabled("themes/toggle.css", false);
+    releaseToggle();
+    await waitForDomDelay(dom, 80);
+    assert.equal(second.controller.getSnapshot().files[0].status, "disabled");
+    assert.doesNotMatch(
+      appearanceStyleText(dom.window.document),
+      /\.stale-toggle/
+    );
+  } finally {
+    first.controller.dispose();
+    second.controller.dispose();
+    restoreGlobals();
+    dom.window.close();
+  }
+}
+
+async function testCustomAppearanceControllerUnload(): Promise<void> {
+  const { dom, restoreGlobals } = createAppearanceTestDom();
+  const { adapter, bridge, controller, state } = createAppearanceHarness({
+    appearance: {
+      cssFiles: [{ path: "themes/a.css", enabled: true }]
+    }
+  });
+  try {
+    adapter.put("themes/a.css", ".loaded { color: red; }");
+    controller.setActive(true);
+    controller.initialize();
+    await waitForCondition(
+      () => appearanceStyleText(dom.window.document).includes(".loaded"),
+      dom
+    );
+
+    controller.scheduleAdvancedCss(".pending-save { color: blue; }");
+    const releaseRead = adapter.deferNextRead("themes/a.css");
+    adapter.put("themes/a.css", ".after-unload { color: purple; }");
+    bridge.emit("create", { path: "themes/a.css" });
+    await waitForCondition(() => adapter.readCalls.length === 2, dom);
+    bridge.emit("modify", { path: "themes/a.css" });
+
+    const savesBeforeUnload = state.saveCalls;
+    controller.unload();
+    assert.equal(
+      state.appearance.advancedCss,
+      ".pending-save { color: blue; }"
+    );
+    assert.equal(state.saveCalls, savesBeforeUnload + 1);
+    assert.equal(
+      appearanceStyleElementCount(dom.window.document),
+      0
+    );
+
+    releaseRead();
+    await waitForDomDelay(dom, 320);
+    assert.equal(appearanceStyleElementCount(dom.window.document), 0);
+    assert.equal(adapter.readCalls.length, 2);
+    assert.equal(state.saveCalls, savesBeforeUnload + 1);
+
+    controller.scheduleAdvancedCss(".ignored { color: red; }");
+    await waitForDomDelay(dom, 300);
+    assert.equal(
+      state.appearance.advancedCss,
+      ".pending-save { color: blue; }"
+    );
+    assert.equal(state.saveCalls, savesBeforeUnload + 1);
+  } finally {
+    controller.dispose();
+    restoreGlobals();
+    dom.window.close();
+  }
+}
+
+async function testCustomAppearanceControllerBasicChanges(): Promise<void> {
+  const { dom, restoreGlobals } = createAppearanceTestDom();
+  const { controller, state } = createAppearanceHarness();
+  try {
+    state.colorTheme = "obsidian";
+    controller.setActive(true);
+    await controller.setBasic({ lineColor: "#112233" });
+    assert.equal(state.basicChanged.length, 1);
+    assert.equal(state.basicChanged[0].lineColor, "#112233");
+    assert.equal(state.renderConfigCalls, 0);
+    assert.match(appearanceStyleText(dom.window.document), /stroke: #112233/);
+
+    await controller.setBasic({ fontSize: "18px" });
+    assert.equal(state.renderConfigCalls, 1);
+    assert.equal(state.basicChanged[1].fontSize, "18px");
+    assert.match(
+      appearanceStyleText(dom.window.document),
+      /font-size: 18px/
+    );
+    assert.equal(
+      createMermaidAppearanceConfig(
+        state.appearance.basic,
+        state.colorTheme
+      ).fontSizePx,
+      18
+    );
+
+    await controller.setBasic({ fontFamily: "Appearance Sans" });
+    assert.equal(state.renderConfigCalls, 2);
+    assert.match(
+      appearanceStyleText(dom.window.document),
+      /font-family: Appearance Sans/
+    );
+
+    await controller.setBasic({ gridDefault: true });
+    assert.equal(state.renderConfigCalls, 2);
+    assert.equal(state.basicChanged[3].gridDefault, true);
+    assert.equal(state.appearance.basic.gridDefault, true);
+
+    await controller.setBasic({
+      edgeLabelBackground: "custom",
+      edgeLabelBackgroundColor: "not-a-color",
+      fontSize: "999px",
+      lineColor: "red"
+    });
+    assert.equal(state.renderConfigCalls, 3);
+    assert.equal(state.appearance.basic.edgeLabelBackground, "follow-theme");
+    assert.equal(state.appearance.basic.edgeLabelBackgroundColor, "");
+    assert.equal(state.appearance.basic.fontSize, "");
+    assert.equal(state.appearance.basic.lineColor, "");
+    const normalizedStyle = appearanceStyleText(dom.window.document);
+    assert.doesNotMatch(normalizedStyle, /18px/);
+    assert.doesNotMatch(normalizedStyle, /font-size:/);
+    assert.doesNotMatch(normalizedStyle, /stroke:/);
+    assert.match(normalizedStyle, /font-family: Appearance Sans/);
+
+    state.colorTheme = "official";
+    const officialRenders = state.renderConfigCalls;
+    await controller.setBasic({ lineColor: "#abcdef" });
+    assert.equal(state.renderConfigCalls, officialRenders);
+    assert.match(
+      appearanceStyleText(dom.window.document),
+      /stroke: #abcdef/
+    );
+    assert.equal(
+      createMermaidAppearanceConfig(
+        state.appearance.basic,
+        "official"
+      ).themeVariables.lineColor,
+      undefined
+    );
+
+    state.colorTheme = "forest";
+    await controller.setBasic({
+      nodeBorderColor: "#123456",
+      edgeLabelBackground: "transparent"
+    });
+    assert.equal(state.renderConfigCalls, officialRenders);
+    const forestAppearance = createMermaidAppearanceConfig(
+      state.appearance.basic,
+      "forest"
+    );
+    assert.equal(forestAppearance.themeVariables.nodeBorder, "#123456");
+    assert.equal(
+      forestAppearance.themeVariables.edgeLabelBackground,
+      "transparent"
+    );
+    const forestStyle = appearanceStyleText(dom.window.document);
+    assert.match(forestStyle, /stroke: #123456/);
+    assert.match(forestStyle, /fill: transparent/);
+  } finally {
+    controller.dispose();
+    restoreGlobals();
+    dom.window.close();
+  }
+}
+
+async function testCustomAppearanceControllerActiveToggle(): Promise<void> {
+  const { dom, restoreGlobals } = createAppearanceTestDom();
+  const { adapter, bridge, controller, state } = createAppearanceHarness({
+    appearance: {
+      cssFiles: [{ path: "themes/a.css", enabled: true }]
+    }
+  });
+  try {
+    adapter.put("themes/a.css", ".initial { color: red; }");
+    controller.setActive(false);
+    controller.initialize();
+    await waitForCondition(
+      () => controller.getSnapshot().files[0].status === "loaded",
+      dom
+    );
+    assert.equal(appearanceStyleElementCount(dom.window.document), 0);
+    assert.equal(state.cssAppliedCalls, 0);
+    assert.equal(controller.getSnapshot().active, false);
+
+    controller.setActive(true);
+    assert.equal(appearanceStyleElementCount(dom.window.document), 1);
+    assert.match(appearanceStyleText(dom.window.document), /\.initial/);
+    assert.equal(state.cssAppliedCalls, 1);
+    assert.equal(controller.getSnapshot().active, true);
+
+    controller.setActive(false);
+    assert.equal(appearanceStyleElementCount(dom.window.document), 0);
+    adapter.put("themes/a.css", ".updated { color: blue; }");
+    bridge.emit("create", { path: "themes/a.css" });
+    await waitForCondition(() => adapter.readCalls.length === 2, dom);
+    await waitForDomTurn(dom);
+    assert.equal(appearanceStyleElementCount(dom.window.document), 0);
+    assert.equal(state.cssAppliedCalls, 1);
+
+    controller.setActive(true);
+    assert.equal(appearanceStyleElementCount(dom.window.document), 1);
+    assert.match(appearanceStyleText(dom.window.document), /\.updated/);
+    assert.equal(state.cssAppliedCalls, 2);
+  } finally {
+    controller.dispose();
+    restoreGlobals();
+    dom.window.close();
+  }
+}
+
 function testI18n(): void {
   assert.deepEqual(Object.keys(strings.en).sort(), Object.keys(strings.zh).sort());
   assert.equal(resolveLanguage("auto", "zh-CN"), "zh");
@@ -226,6 +1738,18 @@ function testI18n(): void {
   assert.equal(
     getStrings("zh", "en-US").visualEditorMarkerCircle,
     "圆点(circle)"
+  );
+  assert.equal(
+    getStrings("en", "en-US").appearanceCssStatus("missing"),
+    "File missing"
+  );
+  assert.equal(
+    getStrings("zh", "en-US").appearanceCssStatus("missing"),
+    "文件缺失"
+  );
+  assert.equal(
+    getStrings("zh", "en-US").appearanceAdvancedStatus("rejected"),
+    "进阶 CSS 被拒绝"
   );
 }
 
@@ -584,6 +2108,64 @@ function testViewerLayout(): void {
   assert.equal(fitPage.state.translateY, 24);
   assert.ok(fitPage.scaledWidth <= 752);
   assert.ok(fitPage.scaledHeight <= 552);
+}
+
+function testViewerGridDefaults(): void {
+  const dom = new JSDOM("<!doctype html><html><body></body></html>", {
+    pretendToBeVisual: true,
+    url: "https://mermaid.test/"
+  });
+  const restoreGlobals = installMermaidDomGlobals(dom);
+  const labels: DiagramViewerLabels = {
+    viewer: "Viewer",
+    viewport: "Viewport",
+    toolbar: "Toolbar",
+    toolbarToggle: "Toggle toolbar",
+    visualMode: "Visual mode",
+    interactionEnable: "Enable interaction",
+    interactionDisable: "Disable interaction",
+    gridEnable: "Enable grid",
+    gridDisable: "Disable grid",
+    zoomIn: "Zoom in",
+    zoomOut: "Zoom out",
+    fitWidth: "Fit width",
+    actualSize: "Actual size",
+    copySource: "Copy source",
+    exportMenu: "Export",
+    exportMmd: "MMD",
+    exportSvg: "SVG",
+    exportPng: "PNG",
+    exportPngScale: (scale) => `Scale ${scale}`,
+    exportPngAction: "Export PNG",
+    openSource: "Open source",
+    zoomStatus: (percent) => `${percent}%`,
+    canvasStatus: (percent) => `${percent}%`
+  };
+
+  try {
+    const firstHost = document.createElement("div");
+    const first = new DiagramViewer(firstHost, {
+      labels,
+      interaction: { gridEnabledByDefault: false }
+    });
+    first.toggleGridBackground();
+    first.setDefaultGridEnabled(false);
+    assert.equal(first.gridBackgroundEnabled, true);
+
+    const secondHost = document.createElement("div");
+    const second = new DiagramViewer(secondHost, {
+      labels,
+      interaction: { gridEnabledByDefault: false }
+    });
+    second.setDefaultGridEnabled(true);
+    assert.equal(second.gridBackgroundEnabled, true);
+    second.requestMeasure();
+    first.destroy();
+    second.destroy();
+  } finally {
+    restoreGlobals();
+    dom.window.close();
+  }
 }
 
 function testViewerZoom(): void {
@@ -2590,9 +4172,25 @@ export default async function runTests(): Promise<void> {
   testDefaults();
   testValidSettings();
   testLegacyAndInvalidValues();
+  testAppearanceSettings();
+  testAppearanceCss();
+  testMermaidSvgSelectorSpecificityDemotion();
+  testAppearanceCssSecurity();
+  testAppearanceRendererConfig();
+  testAppearanceStyleElement();
+  testAppearanceViewerRegistry();
+  await testCssFileCache();
+  await testCustomAppearanceControllerFiles();
+  await testCustomAppearanceControllerRename();
+  await testCustomAppearanceControllerLiveUpdates();
+  await testCustomAppearanceControllerAsyncRaces();
+  await testCustomAppearanceControllerUnload();
+  await testCustomAppearanceControllerBasicChanges();
+  await testCustomAppearanceControllerActiveToggle();
   testI18n();
   testRendererConfig();
   testViewerLayout();
+  testViewerGridDefaults();
   testViewerZoom();
   testViewerChrome();
   testViewerPlaceholderHeight();

@@ -30,6 +30,10 @@ Obsidian 1.15 通过内部 `pele` 闭包渲染 Mermaid。只替换 `window.pele`
   隐藏 Obsidian 重复的内嵌块操作。
 - 图表配色可以跟随 Obsidian 明暗主题变量、使用 Mermaid 官方自动默认值，或强制
   使用 Mermaid 12.4 暴露的任意内置主题。
+- 自定义外观可以覆盖常用的流程图颜色、字体和连线标签底板，并按顺序组合多个
+  vault CSS 文件与进阶 CSS。所有自定义 CSS 都限定在 `.mermaid-box-viewer`
+  内；`@import` 和网络 URL 会被拒绝。级联顺序固定为：Mermaid 基础主题 → 基础
+  覆盖 → CSS 文件列表顺序 → 进阶 CSS。
 - 插件界面支持英文、中文或跟随 Obsidian 当前语言。
 - 交互式图表表面镜像 Mermaid 默认的 `width: 100%; max-width: intrinsic
   width` 尺寸策略：宽图收缩到编辑器宽度，窄图保持原生尺寸，高度按渲染后的
@@ -215,6 +219,22 @@ Release。
   - `Default`、`Dark`、`Forest`、`Neutral`、`Base`、`Neo`、`Neo Dark`、
     `Redux`、`Redux Dark`、`Redux Color` 和 `Redux Dark Color` 强制使用对应的
     Mermaid 12.4 内置主题。
+- `自定义外观`：
+  - 基础覆盖包含连线标签背景、连线/节点颜色、节点文字、字体、字号和默认点阵
+    网格。
+  - CSS 文件从当前 vault 选择，按列表顺序生效，并在修改、重命名或删除后自动
+    刷新。
+  - 进阶 CSS 是最后一层级联，支持 CSS nesting。
+  - 级联顺序固定为：Mermaid 基础主题 → 基础覆盖 → CSS 文件列表顺序 → 进阶
+    CSS。所有自定义 CSS 都限定在 `.mermaid-box-viewer` 内，不会影响 Obsidian
+    其他界面。
+  - `@import`、`url()`、`expression()`、`javascript:`、`behavior`、
+    `-moz-binding`、`!important`，以及 `@media`、`@supports`、`@container`
+    之外的其他 at-rule 会被拒绝；被拒绝的来源完全跳过。
+  - CSS 只改变绘制，不改变 Mermaid 计算出的布局坐标。修改基础覆盖中的字体或
+    字号会触发完整重新渲染。
+  - 0.4.0 中 CSS 文件和进阶 CSS 只影响预览；导出的 SVG/PNG 可能不包含这些
+    规则。基础字体设置和主题变量仍可能被 Mermaid 写入导出 SVG。
 - `Enable Visual Mode diagram editing`：自动在视觉模式编辑器中打开兼容的
   flowchart。关闭后所有图型仍可使用放大只读查看器。
 - `Language`：默认跟随 Obsidian，可覆盖为英文或中文。
@@ -227,9 +247,9 @@ manifest.json            Obsidian 插件元数据
 main.ts                  插件入口、设置界面和生命周期组装
 i18n.ts                  已迁移 i18n 模块的兼容桶文件
 mermaid-runtime.ts       Obsidian Mermaid 适配器的兼容桶文件
-src/core/                纯 i18n、设置、渲染器、源码编辑模型、flowchart 解析器、会话、操作、校验和保存协调
+src/core/                纯 i18n、设置、外观 CSS、渲染器、源码编辑模型、flowchart 解析器、会话、操作、校验和保存协调
 src/ui/                  纯 DOM Mermaid 渲染器、SVG 映射、DiagramViewer、视口控制、视觉模式编辑器和导出
-src/adapters/obsidian/   Obsidian CSS/主题运行时、阅读/实时视图、共享表面、宿主操作、块事务、保存服务和语言适配器
+src/adapters/obsidian/   Obsidian CSS/主题运行时、自定义外观文件、阅读/实时视图、共享表面、宿主操作、块事务、保存服务和语言适配器
 src/adapters/browser/    开发 Harness 的浏览器侧 mock 宿主
 src/types/               不依赖 Obsidian 类型的共享宿主、源码编辑器、视觉会话、视觉操作、校验和保存契约
 dev/                     仅开发使用的浏览器 Harness

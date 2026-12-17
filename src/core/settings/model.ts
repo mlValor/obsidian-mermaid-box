@@ -1,5 +1,7 @@
 import type { LanguageSetting } from "../i18n";
 import type { DiagramColorTheme } from "../renderer";
+import type { CustomAppearanceSettings } from "../appearance/types";
+import { DEFAULT_CUSTOM_APPEARANCE_SETTINGS } from "../appearance/normalize";
 
 export interface MermaidBoxSettings {
   useOfficialRenderer: boolean;
@@ -7,6 +9,7 @@ export interface MermaidBoxSettings {
   colorTheme: DiagramColorTheme;
   language: LanguageSetting;
   showStartupNotice: boolean;
+  appearance: CustomAppearanceSettings;
 }
 
 export const DEFAULT_SETTINGS: Readonly<MermaidBoxSettings> = {
@@ -14,7 +17,8 @@ export const DEFAULT_SETTINGS: Readonly<MermaidBoxSettings> = {
   visualEditorEnabled: true,
   colorTheme: "official",
   language: "auto",
-  showStartupNotice: false
+  showStartupNotice: false,
+  appearance: DEFAULT_CUSTOM_APPEARANCE_SETTINGS
 };
 
 export function isLanguageSetting(value: unknown): value is LanguageSetting {

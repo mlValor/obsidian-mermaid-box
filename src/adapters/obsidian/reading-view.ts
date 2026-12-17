@@ -4,12 +4,14 @@ import {
   MarkdownSectionInformation
 } from "obsidian";
 import type { LanguageSetting } from "../../core/i18n";
+import type { BasicAppearanceOverrides } from "../../core/appearance";
 import type { DiagramColorTheme } from "../../core/renderer";
 import type { HostActions, MermaidBlockLocation } from "../../types/host";
 import { createMermaidSourceSlice } from "../../core/visual-editor/fenced-source";
 import { locateMermaidBlockBySource } from "../../core/visual-editor/block-location";
 import { createDiagramBaseName } from "./diagram-file-name";
 import { ObsidianDiagramSurface } from "./diagram-surface";
+import type { AppearanceAwareViewer } from "./appearance/viewer-registry";
 
 export interface ReadingDiagramBlock {
   refresh(): Promise<void>;
@@ -20,6 +22,11 @@ export interface ReadingViewHost {
   isOfficialRendererEnabled(): boolean;
   getMermaidLanguage(): LanguageSetting;
   getDiagramColorTheme(): DiagramColorTheme;
+  getAppearanceBasic(): BasicAppearanceOverrides;
+  getAppearanceGridDefault(): boolean;
+  registerAppearanceViewer(
+    viewer: AppearanceAwareViewer
+  ): () => void;
   getHostActions(): HostActions;
   registerReadingBlock(block: ReadingDiagramBlock): void;
   unregisterReadingBlock(block: ReadingDiagramBlock): void;
@@ -97,6 +104,10 @@ class MermaidBoxReadingBlock
       host: host.getHostActions(),
       getLanguage: () => this.host.getMermaidLanguage(),
       getColorTheme: () => this.host.getDiagramColorTheme(),
+      getAppearance: () => this.host.getAppearanceBasic(),
+      getGridDefault: () => this.host.getAppearanceGridDefault(),
+      registerAppearanceViewer: (viewer) =>
+        this.host.registerAppearanceViewer(viewer),
       getBlockLocation: () => blockLocation
     });
   }

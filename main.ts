@@ -11,11 +11,24 @@ import {
   WorkspaceLeaf
 } from "obsidian";
 import { getStrings, type LanguageSetting } from "./i18n";
+import type {
+  BasicAppearanceOverrides
+} from "./src/core/appearance";
 import { createLivePreviewExtension } from "./src/adapters/obsidian/live-preview";
 import { MERMAID_VERSION } from "./src/adapters/obsidian/mermaid-runtime";
 import { ObsidianHostActions } from "./src/adapters/obsidian/host-actions";
 import { ObsidianVisualEditorSaveService } from "./src/adapters/obsidian/visual-editor-save";
 import { VisualModeModal } from "./src/adapters/obsidian/visual-mode-modal";
+import {
+  CustomAppearanceController
+} from "./src/adapters/obsidian/appearance/custom-appearance-controller";
+import {
+  AppearanceViewerRegistry,
+  type AppearanceAwareViewer
+} from "./src/adapters/obsidian/appearance/viewer-registry";
+import {
+  CustomAppearanceSection
+} from "./src/adapters/obsidian/appearance/settings-section";
 import {
   locateMermaidBlock,
   locateMermaidBlockBySource
@@ -48,6 +61,9 @@ export default class MermaidBoxPlugin extends Plugin {
   private hostActions: ObsidianHostActions | null = null;
   private visualEditorSaveService: ObsidianVisualEditorSaveService | null = null;
   private visualModeModal: VisualModeModal | null = null;
+  private appearanceController: CustomAppearanceController | null = null;
+  private readonly appearanceViewerRegistry =
+    new AppearanceViewerRegistry();
   private readonly hostSnapshotListeners = new Set<
     (snapshot: HostSnapshot) => void
   >();
@@ -62,6 +78,31 @@ export default class MermaidBoxPlugin extends Plugin {
       () => this.getDiagramColorTheme(),
       () => this.refreshOpenPreviews()
     );
+    this.appearanceController = new CustomAppearanceController({
+      app: this.app,
+      registerEvent: (eventRef) => {
+        this.registerEvent(eventRef);
+      },
+      getAppearance: () => this.settings.appearance,
+      applyAppearance: (appearance) => {
+        this.settings.appearance = appearance;
+      },
+      saveAppearance: async () => {
+        await this.saveSettings();
+      },
+      getColorTheme: () => this.getDiagramColorTheme(),
+      onCssApplied: () => {
+        this.appearanceViewerRegistry.requestMeasureAll();
+      },
+      onBasicChanged: (basic) => {
+        this.appearanceViewerRegistry.applyGridDefault(basic.gridDefault);
+      },
+      onRenderConfigChanged: () => {
+        this.refreshAllDiagrams();
+      }
+    });
+    this.appearanceController.setActive(this.settings.useOfficialRenderer);
+    this.appearanceController.initialize();
     this.hostActions = new ObsidianHostActions({
       getSnapshot: () => this.getHostSnapshot(),
       subscribeSnapshot: (listener) => {
@@ -138,6 +179,9 @@ export default class MermaidBoxPlugin extends Plugin {
     this.readingBlocks.clear();
     this.livePreviewRescans.clear();
     this.hostSnapshotListeners.clear();
+    this.appearanceController?.unload();
+    this.appearanceController = null;
+    this.appearanceViewerRegistry.clear();
     this.hostActions?.dispose();
     this.hostActions = null;
     this.visualEditorSaveService = null;
@@ -162,6 +206,31 @@ export default class MermaidBoxPlugin extends Plugin {
 
   getDiagramColorTheme(): DiagramColorTheme {
     return this.settings.colorTheme;
+  }
+
+  getAppearanceBasic(): BasicAppearanceOverrides {
+    return this.settings.appearance.basic;
+  }
+
+  getAppearanceGridDefault(): boolean {
+    return this.settings.appearance.basic.gridDefault;
+  }
+
+  registerAppearanceViewer(
+    viewer: AppearanceAwareViewer
+  ): () => void {
+    return this.appearanceViewerRegistry.register(viewer);
+  }
+
+  getCustomAppearanceController(): CustomAppearanceController {
+    if (!this.appearanceController) {
+      throw new Error("MermaidBox custom appearance is not initialized.");
+    }
+    return this.appearanceController;
+  }
+
+  async flushCustomAppearance(): Promise<void> {
+    await this.appearanceController?.flushAdvancedCss();
   }
 
   getHostActions(): HostActions {
@@ -189,6 +258,9 @@ export default class MermaidBoxPlugin extends Plugin {
   }
 
   applyRendererMode(): void {
+    this.appearanceController?.setActive(
+      this.settings.useOfficialRenderer
+    );
     if (!this.settings.useOfficialRenderer) {
       this.closeVisualMode(true);
       for (const block of Array.from(this.readingBlocks)) {
@@ -347,6 +419,9 @@ export default class MermaidBoxPlugin extends Plugin {
       host: this.getHostActions(),
       getLanguage: () => this.getMermaidLanguage(),
       getColorTheme: () => this.getDiagramColorTheme(),
+      getAppearance: () => this.getAppearanceBasic(),
+      registerAppearanceViewer: (viewer) =>
+        this.registerAppearanceViewer(viewer),
       getVisualEditorEnabled: () => this.settings.visualEditorEnabled,
       onClosed: (closedModal) => {
         if (this.visualModeModal === closedModal) {
@@ -458,6 +533,7 @@ export default class MermaidBoxPlugin extends Plugin {
 
 class MermaidBoxSettingTab extends PluginSettingTab {
   plugin: MermaidBoxPlugin;
+  private appearanceSection: CustomAppearanceSection | null = null;
 
   constructor(app: App, plugin: MermaidBoxPlugin) {
     super(app, plugin);
@@ -469,6 +545,8 @@ class MermaidBoxSettingTab extends PluginSettingTab {
     const text = getStrings(this.plugin.settings.language);
     const enabled = this.plugin.settings.useOfficialRenderer;
 
+    this.appearanceSection?.destroy();
+    this.appearanceSection = null;
     containerEl.empty();
     new Setting(containerEl).setName(text.settingsHeading).setHeading();
     containerEl.createEl("p", {
@@ -574,6 +652,21 @@ class MermaidBoxSettingTab extends PluginSettingTab {
             await this.plugin.saveSettings();
           })
       );
+
+    const controller = this.plugin.getCustomAppearanceController();
+    this.appearanceSection = new CustomAppearanceSection({
+      app: this.app,
+      containerEl,
+      strings: text,
+      controller,
+      getAppearance: () => this.plugin.settings.appearance
+    });
+  }
+
+  hide(): void {
+    this.appearanceSection?.destroy();
+    this.appearanceSection = null;
+    void this.plugin.flushCustomAppearance();
   }
 }
 
